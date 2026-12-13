@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { XYZ, PlotStyle } from '../contracts'
 import type { VolumeFigure } from './volume-figure'
 import type { Material } from 'three'
@@ -122,7 +125,7 @@ export class DepthMaterial {
         `
 attribute vec3 fieldAnchor;
 attribute float fieldRole;
-varying float fieldAlpha, facetLight;
+varying float fieldAlpha, facetLight; varying vec2 markUV;
 ` +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
@@ -138,7 +141,13 @@ if(fieldRole<0.5) {
 }
 if(fieldRole<1.5) fieldAlpha*=distanceFade(u);
 facetLight=1.0;
+markUV=vec2(2.0);
 #ifdef USE_INSTANCING
+if(fieldRole<0.0){
+  // Camera-facing hollow zero sample. Keep the original volume for picking.
+  markUV=position.xy;
+  transformed=vec3(vec3(position.xy,0.) * mat3(viewMatrix));
+}
 if(fieldRole>=0.0 && fieldRole<1.5 && optical>0.0) {
   // Local +Y is exactly the vector. Never scale this component.
   transformed.xz*=mix(1.0,0.68+0.68*depthCue(u),optical);
@@ -153,10 +162,10 @@ if(fieldRole>=0.0 && fieldRole<1.5 && optical>0.0) {
 `,
         )
       shader.fragmentShader =
-        'varying float fieldAlpha, facetLight;\n' +
+        'varying float fieldAlpha, facetLight; varying vec2 markUV;\n' +
         shader.fragmentShader.replace(
           '#include <color_fragment>',
-          '#include <color_fragment>\n if(fieldAlpha<=0.0)discard; diffuseColor.a*=fieldAlpha; diffuseColor.rgb*=facetLight;',
+          '#include <color_fragment>\n if(fieldAlpha<=0.0)discard; diffuseColor.a*=fieldAlpha; if(markUV.x<1.5){float radius=length(markUV); float aa=clamp(fwidth(radius),.05,.38); diffuseColor.a*=smoothstep(.58-aa,.58+aa,radius)*(1.-smoothstep(.88-aa,.88+aa,radius));} diffuseColor.rgb*=facetLight;',
         )
     }
   }

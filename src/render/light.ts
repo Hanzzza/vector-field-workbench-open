@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { AnimationSettings, ColorDomain } from '../contracts'
 import type { Figure } from './figure'
 import { lightInk } from './light-ink'
@@ -10,6 +13,8 @@ interface Ray {
   color: Uint8Array
   left: number
   right: number
+  top: number
+  bottom: number
   total: number
   stride: number
   cycles: number
@@ -65,13 +70,17 @@ export function lightScene(
       color = new Uint8Array(n)
     let total = 0,
       left = Infinity,
-      right = -Infinity
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity
     for (let i = 0; i < n; i++) {
       x[i] = fig.ox + (data[pos++] - field.cx) * scale
       y[i] = fig.oy - (data[pos++] - field.cy) * scale
       color[i] = Math.round(colorFraction(data[pos++], colors, style.colorScale) * (shades - 1))
       if (i) total += Math.hypot(x[i] - x[i - 1], y[i] - y[i - 1])
       arc[i] = total
+      top = Math.min(top, y[i])
+      bottom = Math.max(bottom, y[i])
       if (y[i] >= clip.y - 8 && y[i] <= clip.y + clip.height + 8) {
         left = Math.min(left, x[i])
         right = Math.max(right, x[i])
@@ -123,6 +132,8 @@ export function lightScene(
       total,
       left,
       right,
+      top,
+      bottom,
       ...rayMotion(id, anchor, total, closed),
     })
   }
@@ -176,19 +187,24 @@ export function lightScene(
     }
     c.restore()
   }
-  function inView(ray: Ray, dx: number) {
-    return ray.right + dx >= clip.x - 8 && ray.left + dx <= clip.x + clip.width + 8
+  function inView(ray: Ray, dx: number, r = clip) {
+    return (
+      ray.right + dx >= r.x - 8 &&
+      ray.left + dx <= r.x + r.width + 8 &&
+      ray.bottom >= r.y - 8 &&
+      ray.top <= r.y + r.height + 8
+    )
   }
-  function countAt(dx: number) {
-    return rays.reduce((n, r) => n + Number(inView(r, dx)), 0)
+  function countAt(dx: number, region = clip) {
+    return rays.reduce((n, r) => n + Number(inView(r, dx, region)), 0)
   }
-  function sparks(c: Context, phase: number, trail: number, dx = 0) {
+  function sparks(c: Context, phase: number, trail: number, dx = 0, region = clip) {
     const heads = Array.from({ length: 13 }, () => new Path2D())
     const rims = day ? new Array<Path2D | undefined>(shades) : null
     const levels = 6
     const sections = new Array<Path2D | undefined>(shades * levels)
     for (const ray of rays) {
-      if (sweep && !inView(ray, dx)) continue
+      if (!inView(ray, dx, region)) continue
       const { x, y, arc, total, stride, color, closed } = ray
       const tail = stride * Math.min(0.55, 0.06 + trail * 0.28)
       const shift = phaseOf(ray, phase)
@@ -343,18 +359,26 @@ export function lightScene(
       '<g id="ray-ink">' +
       ink +
       '</g>' +
-      '<mask id="travelling" maskUnits="userSpaceOnUse" x="0" y="0" width="' +
-      fig.w +
+      '<mask id="travelling" maskUnits="userSpaceOnUse" x="' +
+      Math.min(0, clip.x - sweep) +
+      '" y="' +
+      Math.min(0, clip.y) +
+      '" width="' +
+      (Math.max(fig.w, clip.width) + Math.abs(sweep)) +
       '" height="' +
-      fig.h +
+      Math.max(fig.h, clip.height) +
       '">' +
       tails.join('') +
       '</mask>' +
       (day
-        ? '<mask id="light-nibs" maskUnits="userSpaceOnUse" x="0" y="0" width="' +
-          fig.w +
+        ? '<mask id="light-nibs" maskUnits="userSpaceOnUse" x="' +
+          Math.min(0, clip.x - sweep) +
+          '" y="' +
+          Math.min(0, clip.y) +
+          '" width="' +
+          (Math.max(fig.w, clip.width) + Math.abs(sweep)) +
           '" height="' +
-          fig.h +
+          Math.max(fig.h, clip.height) +
           '">' +
           nibs.join('') +
           '</mask>'
@@ -384,19 +408,37 @@ export type LightScene = ReturnType<typeof lightScene>
 
 // Geometry and the background are shared across the entire translation.
 // Apply exactly the same screen-space displacement to exports and live playback.
-export function shiftedLight(sheet: LightScene, dx: number): LightScene {
-  if (!dx) return sheet
+export function shiftedLight(
+  sheet: LightScene,
+  dx: number,
+  { x, y, k }: { x: number; y: number; k: number },
+  clip: Figure['clip'],
+): LightScene {
+  const r = sourceClip(clip, { x, y, k })
   function shift(c: Context, draw: () => void) {
     c.save()
-    c.translate(dx, 0)
+    c.translate(x + dx * k, y)
+    c.scale(k, k)
     draw()
     c.restore()
   }
   return {
     ...sheet,
-    count: sheet.countAt(dx),
+    count: sheet.countAt(dx, r),
     background: (c) => shift(c, () => sheet.background(c)),
-    sparks: (c, phase, trail) => shift(c, () => sheet.sparks(c, phase, trail, dx)),
-    vector: (...args) => '<g transform="translate(' + dx + ' 0)">' + sheet.vector(...args) + '</g>',
+    sparks: (c, phase, trail) => shift(c, () => sheet.sparks(c, phase, trail, dx, r)),
+    vector: (...args) =>
+      '<g transform="translate(' +
+      (x + dx * k) +
+      ' ' +
+      y +
+      ') scale(' +
+      k +
+      ')">' +
+      sheet.vector(...args) +
+      '</g>',
   }
+}
+export function sourceClip(r: Figure['clip'], { x, y, k }: { x: number; y: number; k: number }) {
+  return { x: (r.x - x) / k, y: (r.y - y) / k, width: r.width / k, height: r.height / k }
 }

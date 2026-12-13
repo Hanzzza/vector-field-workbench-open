@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
@@ -43,7 +46,7 @@ test('223.2% 电偶极子 · 热图单值零、无噪声等高线，探针完整
   await expect(hud(page)).toHaveText('已完成采样')
   await page.getByRole('navigation', { name: '控制栏分区' }).getByRole('button', { name: /^分析$/ }).click()
   await capture(page, info, '01-dipole-curl-clean-zero')
-  await openDetails(page, '导出图像')
+
   const svg = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(svg).toContain('标量旋度 · 单值 0')
   expect(svg).not.toMatch(/data-kind="contour"|<image\b|data:image/i)
@@ -55,7 +58,7 @@ test('场强调制流线的 SVG 色标端点与三条密度样带均留有间隔
   await preset(page, '电偶极子（三维截面）')
   await page.getByLabel('分布方式').getByRole('radio', { name: '流线', exact: true }).check()
   await choose(page.getByLabel('流线配色'), 'viridis')
-  await openDetails(page, '导出图像')
+
   const exported = await page.context().newPage()
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 })
@@ -97,9 +100,7 @@ for (const dim of [2, 3]) {
       const record = () => {
         if (!target.dataset.stage || !['精化中…', '已完成采样'].includes(target.textContent!)) return
         records.push({
-          exportDisabled: Array.from(document.querySelectorAll('button')).find((b) =>
-            /^(导出 SVG|导出投影 SVG)$/.test(b.textContent?.trim() ?? ''),
-          )?.disabled,
+          exportDisabled: document.querySelector<HTMLElement>('.open-studio')?.dataset.pending === 'true',
           stage: target.dataset.stage,
           id: target.dataset.sampleId,
           lines: Number(target.dataset.lines),

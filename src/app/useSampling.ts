@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Environment, SampleBatch, SampleMessage, SampleRequest, WorkerReply } from '../contracts'
 import { analyze } from '../math/binding/document'
@@ -355,21 +358,53 @@ export function useSampling(
     (sampled?.id === submitted.current?.id || !!sequence.progress) &&
     sampled?.draft === draft &&
     sampled.axes === axes &&
-    sampled.settings.flow === s.flow && !!sampled.batch.lightPaths === !!flow.light &&
+    sampled.settings.flow === s.flow &&
+    !!sampled.batch.lightPaths === !!flow.light &&
     (!analysisSettings || sampled.settings.analysis === analysisSettings) &&
     (!volume || sampled.settings.volume === volume) &&
     (!(analysis.timed || analysisSettings?.particles.length) || sampled.environment.time === time) &&
     analysis.parameters.every(
       (n) => sampled.environment.values[n] === (Object.hasOwn(values, n) ? values[n] : 1),
     )
+  // During a camera refill, the complete previous sheet is a much better
+  // preview than five new curves. Keep its domain too (the camera clamps to
+  // the covered area). Never composite across formula, slots or time steps.
+  const held = useMemo(() => {
+    const old = lastValid.current
+    if (
+      !old ||
+      !sampled ||
+      !ordinaryCurrent ||
+      sampled.held ||
+      sampled.batch.refinement?.stage !== 'preview' ||
+      old.batch.refinement?.stage !== 'refined' ||
+      old.batch.flow?.mode !== 'densityB' ||
+      sampled.batch.flow?.mode !== 'densityB' ||
+      old.planId !== sampled.planId ||
+      old.draft !== sampled.draft ||
+      old.settings.flow !== sampled.settings.flow ||
+      old.settings.analysis !== sampled.settings.analysis ||
+      !sampled.visibleAxes ||
+      !old.visibleAxes ||
+      old.axes === sampled.axes ||
+      old.environment.time !== sampled.environment.time ||
+      old.settings.values !== sampled.settings.values ||
+      old.settings.densityReference !== sampled.settings.densityReference
+    )
+      return
+    return {
+      ...old,
+      batch: { ...old.batch, refinement: { ...old.batch.refinement, stage: 'preview' as const } },
+    }
+  }, [sampled, ordinaryCurrent])
   useLayoutEffect(() => {
     if (cached) lastValid.current = cached
-    else if (ordinaryCurrent) lastValid.current = sampled
-  }, [cached, ordinaryCurrent, sampled])
+    else if (ordinaryCurrent && !held) lastValid.current = sampled
+  }, [cached, ordinaryCurrent, sampled, held])
   return {
     analysis,
     sequence,
-    sampled: cached ?? (ordinaryCurrent ? sampled : (lastValid.current ?? sampled)),
+    sampled: cached ?? held ?? (ordinaryCurrent ? sampled : (lastValid.current ?? sampled)),
     current: !!cached || !!ordinaryCurrent,
     failure,
   }

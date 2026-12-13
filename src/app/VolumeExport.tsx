@@ -1,10 +1,13 @@
-import { diagnostic } from '../platform/diagnostics'
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { ui } from '../platform/messages'
-import { ExportStudio } from './ExportStudio'
-import { NumberEntry } from './InstrumentSlider'
-import { useState, useEffect } from 'react'
 import type { VolumeView } from '../render/volume-view'
-import { download, rasterPng, vectorFile } from '../platform/files'
+import type { VolumeFigure } from '../render/volume-figure'
+import { cameraAt, type CameraPath } from '../render/camera-motion'
+import { rasterPng, vectorFile } from '../platform/files'
+import { ExportStudio } from './ExportStudio'
+
 export function VolumeExport({
   time,
   view,
@@ -15,6 +18,7 @@ export function VolumeExport({
   particles,
   lightSpeed,
   live,
+  extend,
 }: {
   luminous: boolean
   particles: boolean
@@ -25,109 +29,69 @@ export function VolumeExport({
   id: number
   previewLines: boolean
   stale: boolean
+  extend?: (signal: AbortSignal) => Promise<{ figure: VolumeFigure; extended: number; unresolved: number }>
 }) {
-  const [size, setSize] = useState(['3840', '2160']),
-    [preview, setPreview] = useState(''),
-    [message, setMessage] = useState('')
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview)
-    },
-    [preview],
-  )
   function engine() {
     const v = view()
     if (!v) throw Error(ui('三维视图尚未就绪'))
     return v
   }
   const action = live ? 'live' : particles ? 'particles' : luminous ? 'light' : 'orbit'
-  function movie(clean: boolean, fixedPhase?: number) {
+  function movie(clean: boolean, fixedPhase?: number, route?: CameraPath) {
     const v = engine()
     const start = v.lightPhase
     return (canvas: HTMLCanvasElement, p: number) =>
       v.capture(
         canvas,
         action === 'light' ? start + p : fixedPhase,
-        action === 'orbit' ? 2 * Math.PI * p : 0,
+        route && route.move !== 'fixed' ? cameraAt(route, p) : undefined,
         clean,
       )
   }
-  function freezeVector() {
-    const project = engine().freezeProjection()
+  function freezeVector(_moving: boolean, figure?: VolumeFigure) {
+    const project = engine().freezeProjection(figure)
     return (w: number, h: number) => vectorFile(project(w, h), time)
   }
-  function raster(w: number, h: number, clean = false, refined = false) {
+  function raster(w: number, h: number, clean = false, refined = false, figure?: VolumeFigure) {
     const v = engine()
-    return rasterPng(w, h, refined, (width, height) => v.png(width, height, clean))
+    return rasterPng(w, h, refined, (width, height) => {
+      const draw = () => v.png(width, height, clean)
+      return figure ? v.withPrint(figure, draw) : draw()
+    })
   }
-  async function save(kind: 'PNG' | 'SVG' | 'preview') {
-    try {
-      const [w, h] = size.map(Number)
-      if (![w, h].every((n) => Number.isInteger(n) && n >= 64 && n <= 8192) || w * h > 32 * 1024 * 1024)
-        throw Error(ui('尺寸须为 64–8192，最多 32 Mi 像素'))
-      const blob = kind === 'PNG' ? await raster(w, h) : freezeVector()(w, h)
-      if (kind === 'preview') setPreview(URL.createObjectURL(blob))
-      else download(blob, 'vector-field-3d-' + id + '.' + kind.toLowerCase())
-      setMessage(kind === 'preview' ? '当前投影预览已生成' : '已导出 ' + kind + ' · 快照 #' + id)
-    } catch (err) {
-      setMessage((err as Error).message)
-    }
-  }
+  const prepare =
+    extend &&
+    (async (signal: AbortSignal) => {
+      const { figure, extended, unresolved } = await extend(signal)
+      const v = engine()
+      return {
+        id,
+        extended,
+        unresolved,
+        preview: (out: HTMLCanvasElement, _phase: number, clean = false) =>
+          v.withPrint(figure, () => v.capture(out, undefined, undefined, clean)),
+        freezeVector: (moving: boolean) => freezeVector(moving, figure),
+        raster: (w: number, h: number, clean: boolean, refined: boolean) =>
+          raster(w, h, clean, refined, figure),
+      }
+    })
   return (
-    <>
-      <ExportStudio
-        spatial
-        ratio={() => view()?.aspect || 1.5}
-        action={action}
-        clock={particles ? () => engine().particleClock : undefined}
-        lightClock={luminous ? () => ({ start: engine().lightPhase, speed: lightSpeed }) : undefined}
-        pending={previewLines}
-        id={id}
-        stale={stale}
-        raster={raster}
-        freezeVector={freezeVector}
-        clean
-        beginMovie={(w, h) => engine().beginMovie(w, h)}
-        preview={(out, _phase, clean) => engine().capture(out, undefined, 0, clean)}
-        movie={movie}
-      />
-      <details>
-        <summary>{ui('三维图像导出')}</summary>
-        <p>
-          {stale ? ui('保留的有效快照') : ui('当前有效快照')} #{id}
-          {ui('。SVG 为当前相机投影的可编辑技术线图，按深度排序。精确遮挡与着色请使用 PNG。')}
-        </p>
-        {previewLines && (
-          <small>
-            {stale
-              ? ui('保留了初算帧，恢复有效公式并完成精化后可导出。')
-              : ui('暂停播放或停止操作后自动精化，完成即可导出。')}
-          </small>
-        )}
-        <div className="toolbar prop-pair">
-          {[ui('宽'), ui('高')].map((v, i) => (
-            <label key={v}>
-              {v}{' '}
-              <NumberEntry
-                aria-label={ui('三维导出') + v}
-                value={size[i]}
-                onChange={(e) => setSize(size.map((s, k) => (k === i ? e.target.value : s)))}
-              />
-            </label>
-          ))}
-          <button disabled={previewLines} onClick={() => save('preview')}>
-            {ui('预览投影线图')}
-          </button>
-          <button disabled={previewLines} onClick={() => save('PNG')}>
-            {ui('导出 3D PNG')}
-          </button>
-          <button disabled={previewLines} onClick={() => save('SVG')}>
-            {ui('导出投影 SVG')}
-          </button>
-        </div>
-        {preview && <img alt={ui('当前相机投影预览')} src={preview} style={{ maxWidth: '100%' }} />}
-        <small role="status">{diagnostic(message)}</small>
-      </details>
-    </>
+    <ExportStudio
+      spatial
+      prepare={prepare}
+      ratio={() => view()?.aspect || 1.5}
+      action={action}
+      clock={particles ? () => engine().particleClock : undefined}
+      lightClock={luminous ? () => ({ start: engine().lightPhase, speed: lightSpeed }) : undefined}
+      pending={previewLines}
+      id={id}
+      stale={stale}
+      raster={raster}
+      freezeVector={freezeVector}
+      clean
+      beginMovie={(w, h) => engine().beginMovie(w, h)}
+      preview={(out, _phase, clean) => engine().capture(out, undefined, undefined, clean)}
+      movie={movie}
+    />
   )
 }

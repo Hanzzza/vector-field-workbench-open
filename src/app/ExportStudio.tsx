@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { encodeVideo, type VideoFormat } from '../platform/video'
+import type { CameraPath } from '../render/camera-motion'
+import { CameraModes, ShotEditor, useShotEditor } from './ShotEditor'
+import { Glyph } from '../editor/Glyph'
 import { diagnostic } from '../platform/diagnostics'
 import { ui, displayName } from '../platform/messages'
 import { ExportTime, type CaptureTime } from './useExportTime'
@@ -10,10 +17,15 @@ import type { ParticleClock } from '../render/particle-clock'
 import { movieLimits, movieWarning, renderMovie } from './motion'
 import { download, sampleScale } from '../platform/files'
 
-type Format = 'PNG' | 'SVG' | 'GIF' | 'APNG'
+type Format = 'PNG' | 'SVG' | 'GIF' | 'APNG' | VideoFormat
 type Action = 'particles' | 'light' | 'orbit' | 'live' | 'still'
 type Draw = (canvas: HTMLCanvasElement, phase: number) => void
+type Extension = Pick<Studio, 'id' | 'preview' | 'freezeVector' | 'raster'> & {
+  extended: number
+  unresolved: number
+}
 interface Studio {
+  prepare?: (signal: AbortSignal) => Promise<Extension>
   beginMovie?: (w: number, h: number) => (() => void) | undefined
   clock?: () => ParticleClock | undefined | null
   spatial?: boolean
@@ -26,7 +38,7 @@ interface Studio {
   raster: (w: number, h: number, clean: boolean, refined: boolean) => Promise<Blob>
   preview: (out: HTMLCanvasElement, phase: number, clean?: boolean) => void
   lightClock?: () => { start: number; speed: number }
-  movie: (clean: boolean, fixedPhase?: number) => Draw
+  movie: (clean: boolean, fixedPhase?: number, path?: CameraPath) => Draw
   clean?: boolean
   activate?: () => void
 }
@@ -35,6 +47,8 @@ const options: [Format, string][] = [
   ['SVG', '矢量图'],
   ['GIF', '通用动图'],
   ['APNG', '无损动图'],
+  ['MP4', '视频 · H.264'],
+  ['WebM', '网页视频'],
 ]
 const caption: Record<Action, string> = {
   particles: '逐帧渲染',
@@ -53,7 +67,7 @@ export function ExportStudio(props: Studio) {
           className="export-top"
           onClick={launch}
           aria-label={ui('导出')}
-          title={ui('导出图像与动图')}
+          title={ui('导出中心')}
           aria-haspopup="dialog"
         >
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
@@ -62,9 +76,11 @@ export function ExportStudio(props: Studio) {
           <span>{ui('导出')}</span>
         </button>
       </RailTools>
-      <button onClick={launch} aria-haspopup="dialog" className="open-studio">
-        {ui('导出图像与动图')}
-        <span>PNG · SVG · GIF · APNG ↗</span>
+      <button onClick={launch} aria-haspopup="dialog" className="open-studio" data-pending={props.pending}>
+        <Glyph name="download" size={19} />
+        <span>{ui('导出中心')}</span>
+        <small>{ui('静图 · 动图 · 视频')}</small>
+        <Glyph name="out" size={14} />
       </button>
       {open &&
         createPortal(
@@ -86,28 +102,46 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
   })
   const [format, setFormat] = useState<Format>(source.action === 'light' ? 'GIF' : 'PNG')
   const [width, setWidth] = useState(format === 'PNG' ? 3840 : 960)
+  const [height, setHeight] = useState<number>()
+  const editor = useShotEditor(source.action === 'orbit')
+  const route: CameraPath = { move: editor.move, keys: editor.keys }
+  const [extra, setExtra] = useState<Extension>()
+  const [preparing, setPreparing] = useState(false)
+  const extendTask = useRef<AbortController | null>(null)
   const [seconds, setSeconds] = useState(4),
     [fps, setFps] = useState(24)
   const [vectorMotion, setVectorMotion] = useState(true)
   const [vectorURL, setVectorURL] = useState('')
-  const vectorCapture = useRef<{ id: number; draw: ReturnType<Studio['freezeVector']> } | null>(null)
+  const [vectorCapture, setVectorCapture] = useState<{
+    id: number
+    draw: ReturnType<Studio['freezeVector']>
+  }>()
   const [clean, setClean] = useState(false)
   const [refine, setRefine] = useState(false)
   const caution = useRef<HTMLDialogElement>(null)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState(''),
     [saved, setSaved] = useState('')
-  const movie = format === 'GIF' || format === 'APNG',
+  const video = format === 'MP4' || format === 'WebM'
+  const movie = format === 'GIF' || format === 'APNG' || video,
+    camera = source.spatial && movie,
+    custom = camera && editor.move === 'custom',
     busy = progress !== null
   const ratio = (typeof source.ratio === 'function' ? source.ratio() : source.ratio) || 1.6
-  const h = Math.max(1, Math.round((width || 0) / ratio))
+  const fitHeight = (w: number) => (video ? 2 * Math.round(w / ratio / 2) : Math.round(w / ratio))
+  const h = height ?? Math.max(0, fitHeight(width))
+  const current = !movie && extra ? extra : source
   const blocked = movie && source.action === 'still'
   const frames = fps * seconds
-  const issue = movie
-    ? movieLimits({ format, width, height: h, frames, seconds })
-    : ![width, h].every((n) => Number.isInteger(n) && n >= 64 && n <= 8192) || width * h > 32 * 1024 * 1024
-      ? ui('请使用 64–8192 px 的整数尺寸，总像素最多 32 Mi。')
-      : ''
+  const issue =
+    video && (width % 2 || h % 2)
+      ? ui('视频按偶数像素输出。')
+      : movie
+        ? movieLimits({ format, width, height: h, frames, seconds })
+        : ![width, h].every((n) => Number.isInteger(n) && n >= 64 && n <= 8192) ||
+            width * h > 32 * 1024 * 1024
+          ? ui('请使用 64–8192 px 的整数尺寸，总像素最多 32 Mi。')
+          : ''
   const scale = format === 'PNG' && !issue ? sampleScale(width, h) : 1
   const scratch =
     movie && !issue
@@ -127,9 +161,13 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
           : ui('保留可编辑的路径和文字。实时粒子尾迹请用 PNG。')
       : format === 'PNG'
         ? ui('按当前视角导出一张高清图，尺寸随画布比例联动。')
-        : format === 'APNG'
-          ? ui('保留完整色彩与细线，文件较大。请用浏览器查看动态效果。')
-          : ui('适合聊天和网页。GIF 最多保留 256 色，精细渐变建议选择 APNG。')
+        : format === 'MP4'
+          ? ui('逐帧生成 H.264 视频，无声。适合演示与分享。')
+          : format === 'WebM'
+            ? ui('逐帧生成无声 WebM 视频，适合嵌入网页。')
+            : format === 'APNG'
+              ? ui('保留完整色彩与细线，文件较大。请用浏览器查看动态效果。')
+              : ui('适合聊天和网页。GIF 最多保留 256 色，精细渐变建议选择 APNG。')
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -144,62 +182,143 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
     return () => {
       window.removeEventListener('keydown', onEscape, true)
       task.current?.abort()
+      extendTask.current?.abort()
       el.close()
     }
   }, [])
-  useEffect(() => {
-    if (format !== 'SVG' || source.pending) return
-    // A download at another size still represents exactly the previewed instant.
-    // Starting a save must not retake the snapshot while the time bar advances.
-    const frame = latest.current
+  const previewRatio = !issue && width && h && height !== undefined ? width / h : ratio
+  // Freeze once per change of geometry, never once per resize. Publish only the
+  // corresponding preview, then release the old blob after React detaches it.
+  useLayoutEffect(() => {
+    if (format !== 'SVG' || source.pending || preparing) {
+      setVectorCapture(undefined)
+      return
+    }
+    const frame = extra ?? latest.current
     try {
-      const draw = frame.freezeVector(vectorMotion)
-      const url = URL.createObjectURL(draw(1280, Math.round(1280 / ratio)))
-      vectorCapture.current = { id: frame.id, draw }
-      setVectorURL(url)
-      return () => {
-        vectorCapture.current = null
-        URL.revokeObjectURL(url)
-        setVectorURL('')
-      }
+      setVectorCapture({ id: frame.id, draw: frame.freezeVector(vectorMotion) })
     } catch (e) {
+      setVectorCapture(undefined)
       setError((e as Error).message)
     }
-  }, [format, source.pending, vectorMotion, ratio])
+  }, [format, source.pending, vectorMotion, extra, preparing])
+  useLayoutEffect(() => {
+    if (!vectorCapture) {
+      setVectorURL('')
+      return
+    }
+    try {
+      const w = Math.max(1, Math.min(1280, Math.round(1440 * previewRatio))),
+        h = Math.max(1, Math.round(w / previewRatio))
+      setVectorURL(URL.createObjectURL(vectorCapture.draw(w, h)))
+    } catch (e) {
+      setVectorURL('')
+      setError((e as Error).message)
+    }
+  }, [vectorCapture, previewRatio])
+  useEffect(
+    () => () => {
+      if (vectorURL) URL.revokeObjectURL(vectorURL)
+    },
+    [vectorURL],
+  )
   useEffect(() => {
     if (format === 'SVG' && !source.pending) return
+    if (busy) return
     const canvas = preview.current!
     const fit = Math.min(1.6, window.devicePixelRatio || 1)
-    canvas.width = Math.round(610 * fit)
-    canvas.height = Math.min(880, Math.round(canvas.width / ratio))
+    const pw = Math.max(1, Math.min(Math.round(610 * fit), Math.round(880 * previewRatio)))
+    const ph = Math.max(1, Math.min(880, Math.round(pw / previewRatio)))
+    if (canvas.width !== pw) canvas.width = pw
+    if (canvas.height !== ph) canvas.height = ph
+    const start = performance.now()
     let id = 0,
       last = -Infinity
-    const start = performance.now()
-    let orbit: Draw | undefined
+    const path = { move: editor.move, keys: editor.keys }
+    const moving = !!camera && path.move !== 'fixed'
+    const take =
+      moving && !busy && source.action !== 'live'
+        ? latest.current.movie(uncluttered, undefined, path)
+        : undefined
+    const previewing = moving && editor.playing
+    const padded = !moving && Math.abs(previewRatio / ratio - 1) > 1e-4
+    const stage = padded ? document.createElement('canvas') : canvas
+    if (padded) {
+      const scale = Math.min(canvas.width / ratio, canvas.height)
+      stage.width = Math.max(1, Math.round(scale * ratio))
+      stage.height = Math.max(1, Math.round(scale))
+    }
     const draw = (now: number) => {
-      if (now - last >= 65) {
+      if (now - last >= 1000 / 24 - 3) {
         try {
-          if (!busy && movie && source.action === 'orbit') orbit ??= source.movie(uncluttered)
-          if (orbit) orbit(canvas, (now - start) / (seconds * 1000))
-          else latest.current.preview(canvas, 0, uncluttered)
+          const t = previewing ? (editor.cursor + (now - start) / (seconds * 1000)) % 1 : editor.cursor
+          if (camera) editor.showTime(t, seconds)
+          if (!busy && moving) (take ?? latest.current.movie(uncluttered, undefined, path))(stage, t)
+          else if (!busy) (extra ?? latest.current).preview(stage, 0, uncluttered)
+          if (padded && !busy) {
+            const c = canvas.getContext('2d')!
+            c.fillStyle = getComputedStyle(canvas).getPropertyValue('--canvas').trim()
+            c.fillRect(0, 0, canvas.width, canvas.height)
+            c.drawImage(stage, (canvas.width - stage.width) / 2, (canvas.height - stage.height) / 2)
+          }
         } catch (e) {
           setError((e as Error).message)
           return
         }
         last = now
       }
-      if (!busy && latest.current.action !== 'still' && (source.action !== 'orbit' || !!orbit))
+      if (
+        !busy &&
+        !extra &&
+        (previewing || (!moving && source.action !== 'still' && source.action !== 'orbit'))
+      )
         id = requestAnimationFrame(draw)
     }
-    draw(performance.now())
+    draw(start)
     return () => cancelAnimationFrame(id)
-  }, [ratio, busy, uncluttered, source.action, source.pending, format, seconds, vectorMotion])
+  }, [
+    ratio,
+    previewRatio,
+    busy,
+    uncluttered,
+    source.action,
+    source.pending,
+    format,
+    seconds,
+    extra,
+    camera,
+    editor.move,
+    editor.keys,
+    editor.cursor,
+    editor.playing,
+  ])
+  async function prepare(enable: boolean) {
+    extendTask.current?.abort()
+    setError('')
+    setSaved('')
+    if (!enable || !source.prepare) {
+      setExtra(undefined)
+      setPreparing(false)
+      return
+    }
+    const task = new AbortController()
+    extendTask.current = task
+    setPreparing(true)
+    try {
+      const geometry = await source.prepare(task.signal)
+      if (!task.signal.aborted) setExtra(geometry)
+    } catch (e) {
+      if (!task.signal.aborted) setError((e as Error).message)
+    } finally {
+      if (!task.signal.aborted) setPreparing(false)
+    }
+  }
   function requestClose() {
     task.current?.abort()
     dismiss()
   }
   async function save() {
-    if (busy || issue || blocked || source.pending) return
+    if (busy || preparing || issue || blocked || source.pending) return
     const controller = new AbortController()
     task.current = controller
     setSaved('')
@@ -216,29 +335,40 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
         if (!recording && source.action === 'particles') throw Error('粒子播放已中断，请重新导出。')
       }
       const light = timeline && source.lightClock?.()
-      const draw = movie && source.action !== 'live' ? source.movie(uncluttered) : undefined
-      const file = movie
-        ? await renderMovie(
-            { format, width, height: h, seconds, frames },
-            (c, p) => {
-              if (p > 0) recording?.advance(1 / fps)
-              const phase = light ? (light.start + (p * seconds * light.speed) / 4) % 1 : undefined
-              const render = draw ?? latest.current.movie(uncluttered, phase)
-              render(c, p)
-              const proof = preview.current
-              if (proof && Math.round(p * frames) % 4 === 0)
-                proof.getContext('2d')?.drawImage(c, 0, 0, proof.width, proof.height)
-            },
+      const draw = movie && source.action !== 'live' ? source.movie(uncluttered, undefined, route) : undefined
+      const capture: Draw = (c, p) => {
+        if (p > 0) recording?.advance(1 / fps)
+        const phase = light ? (light.start + (p * seconds * light.speed) / 4) % 1 : undefined
+        const render = draw ?? latest.current.movie(uncluttered, phase, route)
+        render(c, p)
+        if (camera) editor.showTime(p, seconds)
+        const proof = preview.current
+        if (proof && Math.round(p * frames) % 4 === 0)
+          proof.getContext('2d')?.drawImage(c, 0, 0, proof.width, proof.height)
+      }
+      const file = video
+        ? await encodeVideo(
+            { format, width, height: h, seconds, fps },
+            capture,
             timeline?.ready,
             controller.signal,
             setProgress,
           )
-        : format === 'SVG'
-          ? vectorCapture.current!.draw(width, h)
-          : await source.raster(width, h, uncluttered, refine && scale > 1)
+        : movie
+          ? await renderMovie(
+              { format, width, height: h, seconds, frames },
+              capture,
+              timeline?.ready,
+              controller.signal,
+              setProgress,
+            )
+          : format === 'SVG'
+            ? vectorCapture!.draw(width, h)
+            : await current.raster(width, h, uncluttered, refine && scale > 1)
       controller.signal.throwIfAborted()
-      const snapshotId = format === 'SVG' ? vectorCapture.current!.id : source.id
-      const name = 'vector-field-' + (source.spatial ? '3d-' : '2d-') + snapshotId + '.' + format.toLowerCase()
+      const snapshotId = format === 'SVG' ? vectorCapture!.id : current.id
+      const name =
+        'vector-field-' + (source.spatial ? '3d-' : '2d-') + snapshotId + '.' + format.toLowerCase()
       download(file, name)
       setSaved(ui('已导出 ') + format + ' · ' + (file.size / 1048576).toFixed(2) + ' MB')
     } catch (e) {
@@ -254,6 +384,9 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
   return (
     <dialog
       className="studio"
+      data-custom={!!custom}
+      data-format={format}
+      data-snapshot={current.id}
       aria-labelledby="studio-title"
       ref={dialog}
       onCancel={(e) => {
@@ -268,7 +401,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
         <header>
           <div>
             <small>EXPORT　/　{source.spatial ? '3D' : '2D'}</small>
-            <h2 id="studio-title">{ui('导出图像与动图')}</h2>
+            <h2 id="studio-title">{ui('导出中心')}</h2>
           </div>
           <button
             className="studio-close"
@@ -276,7 +409,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
             aria-label={ui('关闭导出')}
             onClick={requestClose}
           >
-            ×
+            <Glyph name="close" />
           </button>
         </header>
         <div className="studio-body">
@@ -286,20 +419,30 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
               <span>
                 {source.spatial ? '3D' : '2D'}　/　
                 {movie
-                  ? displayName(caption[source.action])
+                  ? camera && editor.move !== 'fixed'
+                    ? ui(
+                        ({ orbit: '镜头环绕', custom: '自定义运镜', push: '镜头推进' } as const)[editor.move],
+                      )
+                    : displayName(caption[source.action])
                   : format === 'SVG' && vectorMotion && source.action === 'light' && !source.spatial
                     ? ui('循环矢量图')
                     : ui('当前画面')}
               </span>
             </div>
             <div className="proof">
-              <canvas ref={preview} hidden={!!vectorURL} aria-label={ui('导出预览')} />
+              <canvas
+                ref={preview}
+                hidden={!!vectorURL}
+                aria-label={ui('导出预览')}
+                {...(custom && !busy ? editor.canvas : {})}
+              />
               {vectorURL && <img src={vectorURL} alt={ui('SVG 实际导出效果')} />}
             </div>
             <div>
               <span>{issue ? ui('检查尺寸') : width + ' × ' + h + ' px'}</span>
               <span>{movie && !blocked ? seconds + ui(' 秒 · ') + frames + ui(' 帧') : format}</span>
             </div>
+            {camera && !blocked && <ShotEditor editor={editor} seconds={seconds} disabled={busy} />}
           </section>
           <section className="studio-settings">
             <fieldset
@@ -316,7 +459,11 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                     key={kind}
                     aria-pressed={format === kind}
                     onClick={() => {
-                      if ((kind === 'GIF' || kind === 'APNG') !== movie) setWidth(movie ? 3840 : 960)
+                      if ((kind !== 'PNG' && kind !== 'SVG') !== movie) {
+                        setWidth(movie ? 3840 : 960)
+                        setHeight(undefined)
+                        void prepare(false)
+                      }
                       setFormat(kind)
                       setSaved('')
                       setError('')
@@ -329,15 +476,38 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
               </div>
               <p>{guidance}</p>
               <div className="studio-size">
-                <label htmlFor="file-width">{ui('输出宽度')}</label>
+                <label htmlFor="file-width">{ui('输出尺寸')}</label>
                 <NumberEntry
                   id="file-width"
+                  prefix="W"
                   aria-label={ui('输出宽度')}
                   value={width || ''}
                   step="1"
                   min={64}
                   max={8192}
                   onChange={(e) => setWidth(+e.target.value)}
+                />
+                <button
+                  aria-label={ui('锁定宽高比')}
+                  title={ui('锁定宽高比')}
+                  aria-pressed={height === undefined}
+                  onClick={() => setHeight(height === undefined ? h : undefined)}
+                >
+                  <Glyph name={height === undefined ? 'link' : 'unlink'} size={15} />
+                </button>
+                <NumberEntry
+                  prefix="H"
+                  aria-label={ui('输出高度')}
+                  step="1"
+                  min={64}
+                  max={8192}
+                  value={h || ''}
+                  onChange={(e) => {
+                    const n = +e.target.value
+                    if (height === undefined)
+                      setWidth(video ? 2 * Math.round((n * ratio) / 2) : Math.round(n * ratio))
+                    else setHeight(n)
+                  }}
                 />
                 <span>px</span>
               </div>
@@ -346,22 +516,37 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                   <button
                     key={n}
                     title={n + ' px'}
-                    aria-pressed={width === n}
+                    aria-pressed={width === n && height === undefined}
                     onClick={() => {
                       setWidth(n)
+                      setHeight(undefined)
                       setSaved('')
                     }}
                   >
-                    {n === 3840 ? (movie ? '4K' : '4K · 3840') : n}
+                    {n === 3840 && movie ? '4K' : n}
                   </button>
                 ))}
+                {!movie && (
+                  <button
+                    type="button"
+                    title="3840 × 2160 px"
+                    aria-pressed={width === 3840 && height === 2160}
+                    onClick={() => {
+                      setWidth(3840)
+                      setHeight(2160)
+                      setSaved('')
+                    }}
+                  >
+                    4K UHD
+                  </button>
+                )}
               </div>
               {movie && !blocked && (
                 <>
                   <div className="studio-row">
                     {ui('时长')}
                     <div className="studio-choice">
-                      {[2, 4, 6].map((v) => (
+                      {(video ? [2, 4, 6, 10, 15] : [2, 4, 6]).map((v) => (
                         <button
                           key={v}
                           aria-pressed={seconds === v}
@@ -393,6 +578,31 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                       ))}
                     </div>
                   </div>
+                </>
+              )}
+              {camera && <CameraModes editor={editor} still={source.action === 'orbit'} />}
+              {!movie && source.prepare && (
+                <>
+                  <label>
+                    <input
+                      type="checkbox"
+                      className="tac-switch"
+                      checked={!!extra || preparing}
+                      disabled={source.pending}
+                      onChange={(e) => void prepare(e.target.checked)}
+                    />
+                    {ui('补全流线与光迹')}
+                  </label>
+                  <p className="extension-note">
+                    {ui('按原方程向采样框外延伸，遇奇点停止。')}
+                    {extra && (
+                      <span data-extended={extra.extended}>
+                        {' '}
+                        {ui('已延展')} {extra.extended}
+                        {extra.unresolved > 0 && ' · ' + ui('达到步数上限') + ' ' + extra.unresolved}
+                      </span>
+                    )}
+                  </p>
                 </>
               )}
               {format === 'SVG' && source.action === 'light' && !source.spatial && (
@@ -447,7 +657,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                   : ui('请先播放粒子或时间轴，再打开导出。')}
               </p>
             )}
-            {source.pending && <p>{ui('正在准备完整场线，请稍候…')}</p>}
+            {(source.pending || preparing) && <p>{ui('正在准备完整场线，请稍候…')}</p>}
             {movie && !blocked && source.action === 'live' && (
               <p>{ui('逐帧等待采样完成。缓存场使用最近的采样时刻。')}</p>
             )}
@@ -455,7 +665,9 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
             {movie && source.action === 'particles' && (
               <p>{ui('逐帧计算粒子位置。编码耗时不影响播放速度。')}</p>
             )}
-            {movie && source.action === 'orbit' && <p>{ui('相机绕目标旋转一周，不改变工作台视角。')}</p>}
+            {movie && editor.move === 'orbit' && camera && (
+              <p>{ui('相机绕目标旋转一周，不改变工作台视角。')}</p>
+            )}
           </section>
         </div>
         <footer>
@@ -481,7 +693,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
             <CommandButton onClick={() => source.activate?.()}>{ui('切换到光迹')}</CommandButton>
           ) : (
             <CommandButton
-              disabled={!!issue || blocked || source.pending || (format === 'SVG' && !vectorURL)}
+              disabled={!!issue || blocked || preparing || source.pending || (format === 'SVG' && !vectorURL)}
               onClick={() => (scratch ? caution.current?.showModal() : save())}
             >
               {ui('导出 ') + format}

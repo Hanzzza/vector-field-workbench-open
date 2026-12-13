@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { particleColor } from './analysis'
 import type { Figure } from './figure'
 import { traceGlyph, type Glyph } from './field'
@@ -25,7 +28,11 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
       ' ' +
       height +
       '">',
-    '<title>' + (f.language==='en'?'2D vector field':'二维向量场') + '</title><rect width="100%" height="100%" fill="' + f.theme.background + '"/>',
+    '<title>' +
+      (f.language === 'en' ? '2D vector field' : '二维向量场') +
+      '</title><rect width="100%" height="100%" fill="' +
+      f.theme.background +
+      '"/>',
     '<g transform="translate(' +
       (width - fit * f.w) / 2 +
       ' ' +
@@ -43,8 +50,44 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
       r.height +
       '"/></clipPath></defs>',
   ]
+  function repeat(id: string, rect?: Figure['clip']) {
+    if (!rect) return () => {}
+    const { x, y, width: w, height: h } = rect
+    chunks.push(
+      '<defs><pattern id="' +
+        id +
+        '" patternUnits="userSpaceOnUse" x="' +
+        x +
+        '" y="' +
+        y +
+        '" width="' +
+        w +
+        '" height="' +
+        h +
+        '" viewBox="' +
+        [x, y, w, h].join(' ') +
+        '"><g fill="none" stroke-linejoin="round" stroke-linecap="round">',
+    )
+    return () =>
+      chunks.push(
+        '</g></pattern></defs><rect data-kind="' +
+          id +
+          '" x="' +
+          r.x +
+          '" y="' +
+          r.y +
+          '" width="' +
+          r.width +
+          '" height="' +
+          r.height +
+          '" fill="url(#' +
+          id +
+          ')"/>',
+      )
+  }
   if (f.scalar) {
     chunks.push('<g clip-path="url(#plot)" data-kind="heatmap" shape-rendering="crispEdges">')
+    const end = repeat('periodic-heat', f.scalar.grid.heat ? f.scalar.period : undefined)
     // Shared, rounded edges keep neighboring vector cells joined at export resolution.
     const round = (v: number) => Math.round(v * 1000) / 1000
     for (const s of f.scalar.cells) {
@@ -64,6 +107,7 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
           '"/>',
       )
     }
+    end()
     chunks.push('</g>')
   }
   for (const l of f.lines)
@@ -83,10 +127,17 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
         '"/>',
     )
   chunks.push('<g clip-path="url(#plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">')
+  const endContours = repeat('periodic-contours', f.scalar?.lines.length ? f.scalar.period : undefined)
   if (f.scalar && f.overlay.halo && f.scalar.lines.length) {
     const d = f.scalar.lines.map((l) => 'M' + l.a.join(' ') + 'L' + l.b.join(' ')).join('')
     chunks.push(
-      '<path data-kind="contour-halo" stroke="' + (f.overlay.contourHalo ?? f.overlay.halo) + '" stroke-width="2.65" d="' + d + '"/>',
+      '<path data-kind="contour-halo" stroke="' +
+        (f.overlay.contourHalo ?? f.overlay.halo) +
+        '" stroke-width="' +
+        2.65 * f.contourWeight +
+        '" d="' +
+        d +
+        '"/>',
     )
   }
   if (f.scalar)
@@ -96,12 +147,15 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
           l.level +
           '" stroke="' +
           f.overlay.contour +
-          '" stroke-width="1.25" d="M' +
+          '" stroke-width="' +
+          1.25 * f.contourWeight +
+          '" d="M' +
           l.a.join(' ') +
           ' L' +
           l.b.join(' ') +
           '"/>',
       )
+  endContours()
   const groups = new Map<string, { glyph: Glyph; d: string }[]>()
   for (const glyph of f.field.glyphs) {
     const group = groups.get(glyph.color) ?? []
@@ -127,9 +181,10 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
       chunks.push('<path data-index="' + glyph.index + '" data-kind="' + glyph.kind + '" d="' + d + '"/>')
     chunks.push('</g>')
   }
+  const endLines = repeat('periodic-streamlines', f.tile)
   for (const curve of f.curves) {
     if (f.overlay.halo) {
-      const pen = f.field.flow?.mode === 'densityB' ? 1.4 : Math.max(1.65, f.style.width)
+      const pen = f.lineWidth
       const rims = new Map<number, string[]>([[1, curve.marks.map((m) => path(m))]])
       for (const run of curve.runs) {
         if (!run.opacity) continue
@@ -149,7 +204,7 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
               '" stroke="' +
               f.overlay.halo +
               '" stroke-width="' +
-              (pen + 2.2) +
+              (pen + f.rimWidth) +
               '"/>',
           )
     }
@@ -166,7 +221,7 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
           '" opacity="' +
           run.opacity +
           '" stroke-width="' +
-          (f.field.flow?.mode === 'densityB' ? 1.4 : Math.max(1.65, f.style.width)) +
+          f.lineWidth +
           '"/>',
       )
     }
@@ -177,10 +232,11 @@ export function svg(f: Figure, width: number, height: number, lightMarkup = '') 
           '" stroke="' +
           mark.color +
           '" stroke-width="' +
-          (f.field.flow?.mode === 'densityB' ? 1.4 : Math.max(1.65, f.style.width)) +
+          f.lineWidth +
           '"/>',
       )
   }
+  endLines()
   if (lightMarkup) chunks.push(lightMarkup)
   for (const trail of f.particles) {
     chunks.push(

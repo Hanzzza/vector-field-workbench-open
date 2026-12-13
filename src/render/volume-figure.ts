@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { legendText, type PlotLanguage } from './legendText'
 import { concentrations } from '../field/trail-foci'
 import { spatialInk, particleInk } from './light-ink'
@@ -64,12 +67,14 @@ export function volumeFigure(
   // after selecting light trails. Only an explicit reference may add arrows.
   const density = luminous ? undefined : batch.density3
   const unitColor = style.mode === 'unit' && !batch.global3
-  const gridVisible = !density && ((!luminous && !batch.global3 && !style.particlesOnly) || style.referenceArrows)
+  const gridVisible =
+    !density && ((!luminous && !batch.global3 && !style.particlesOnly) || style.referenceArrows)
   for (let index = 0; index < batch.status.length; index++) {
     const m = batch.magnitudes[index],
       a = frame.local(coordinate(axes, index))
     if (batch.status[index] || !m) {
-      if (!batch.status[index] || style.invalid) marks.push({ p: a, index, invalid: !!batch.status[index] })
+      if (batch.status[index] ? style.invalid : gridVisible)
+        marks.push({ p: a, index, invalid: !!batch.status[index] })
       continue
     }
     if (!gridVisible) continue
@@ -324,10 +329,10 @@ export function volumeFigure(
         (!showSliceField
           ? textFor('切片轮廓')
           : sl.plane.mode === 'densityB'
-          ? textFor('切片投影流线')
-          : sl.plane.mode === 'densityA'
-            ? textFor('切向场强面密度')
-            : textFor('切向箭头'))
+            ? textFor('切片投影流线')
+            : sl.plane.mode === 'densityA'
+              ? textFor('切向场强面密度')
+              : textFor('切向箭头'))
       : '',
     axes,
   }

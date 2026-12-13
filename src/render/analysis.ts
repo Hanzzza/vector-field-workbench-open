@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { legendText, type PlotLanguage } from './legendText'
 import { compact } from './legend'
 import type { ScalarGrid, XY, ParticleTrail, ColorDomain, PlotStyle } from '../contracts'
@@ -115,6 +118,7 @@ export function scalarFigure(
       return vectorCells()
     },
     grid,
+    period:grid.periodic?{x:xs[0],y:ys.at(-1)!,width:xs.at(-1)!-xs[0],height:ys[0]-ys.at(-1)!}:undefined,
     xs,
     ys,
     fraction,

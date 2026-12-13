@@ -1,18 +1,20 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { paintNotes, vectorNotes, type Annotations } from '../render/measure'
 import type { ParticleClock } from '../render/particle-clock'
-import { diagnostic } from '../platform/diagnostics'
-import { ui } from '../platform/messages'
 import { ExportStudio } from './ExportStudio'
 import type { LightScene } from '../render/light'
 import type { AnimationSettings } from '../contracts'
-import { NumberEntry } from './InstrumentSlider'
-import { useState } from 'react'
 import { paint } from '../render/canvas'
 import { svg } from '../render/svg'
 import type { Figure } from '../render/figure'
-import { download, rasterPng, vectorFile } from '../platform/files'
+import { rasterPng, vectorFile } from '../platform/files'
 
 export function ImageExport({
   particleClock,
+  extend,
+  notes,
   fig: displayed,
   currentFigure,
   time,
@@ -27,6 +29,10 @@ export function ImageExport({
   light,
   activate,
 }: {
+  extend?: (
+    signal: AbortSignal,
+  ) => Promise<{ figure: Figure; light?: LightScene; extended: number; unresolved: number }>
+  notes?: Annotations
   particleClock: React.RefObject<ParticleClock | null>
   surface: React.RefObject<HTMLCanvasElement | null>
   animation: AnimationSettings
@@ -42,8 +48,6 @@ export function ImageExport({
   previewLines: boolean
   stale: boolean
 }) {
-  const [size, setSize] = useState(['3840', '2160']),
-    [message, setMessage] = useState('')
   const action = playing
     ? 'live'
     : light?.count
@@ -51,11 +55,19 @@ export function ImageExport({
       : overlay && !animation.light && animation.playing
         ? 'particles'
         : 'still'
-  function movie(clean: boolean, fixedPhase?: number) {
+  function movie(clean: boolean, fixedPhase?: number, snapshot?: Figure, traced?: LightScene) {
+    return frames(clean, fixedPhase, snapshot, snapshot ? traced : light)
+  }
+  function frames(
+    clean: boolean,
+    fixedPhase: number | undefined,
+    snapshot: Figure | undefined,
+    light: LightScene | undefined,
+  ) {
     const start = phase.current
     let base: HTMLCanvasElement | undefined
     return (canvas: HTMLCanvasElement, progress: number) => {
-      const fig = currentFigure?.() ?? displayed
+      const fig = snapshot ?? currentFigure?.() ?? displayed
       const { width: w, height: h } = canvas,
         ctx = canvas.getContext('2d')!,
         fit = Math.min(w / fig.w, h / fig.h)
@@ -69,7 +81,7 @@ export function ImageExport({
         draw()
         target.restore()
       }
-      if (!base) {
+      if (!base || base.width !== w || base.height !== h) {
         base = document.createElement('canvas')
         paint(base, clean ? { ...fig, lines: [], labels: [], key: [], swatches: [] } : fig, w, h)
         if (light) {
@@ -83,6 +95,7 @@ export function ImageExport({
         if (light) light.sparks(ctx, fixedPhase ?? start + progress, animation.trail)
         else if (particleClock.current?.composite) particleClock.current.composite(ctx)
         else if (overlay?.current) ctx.drawImage(overlay.current, 0, 0, fig.w, fig.h)
+        if (!clean) paintNotes(ctx, notes)
       })
     }
   }
@@ -94,11 +107,21 @@ export function ImageExport({
     if (clean && (!overlay || displayed.scalar || displayed.particles.length || displayed.curves.length))
       paint(out, { ...displayed, lines: [], labels: [], key: [], swatches: [] }, out.width, out.height)
     if (overlay?.current) ctx.drawImage(overlay.current, 0, 0, out.width, out.height)
+    if (!clean && notes?.strokes.length) {
+      const r = displayed.clip
+      ctx.save()
+      ctx.scale(out.width / displayed.w, out.height / displayed.h)
+      ctx.beginPath()
+      ctx.rect(r.x, r.y, r.width, r.height)
+      ctx.clip()
+      paintNotes(ctx, notes)
+      ctx.restore()
+    }
   }
   function freezeVector(moving: boolean) {
     const fig = currentFigure?.() ?? displayed
     const rays = light?.vector(phase.current, animation, moving)
-    return (w: number, h: number) => vectorFile(svg(fig, w, h, rays), time)
+    return (w: number, h: number) => vectorFile(svg(fig, w, h, (rays ?? '') + vectorNotes(notes)), time)
   }
   function raster(w: number, h: number, clean = false, refined = false) {
     return rasterPng(w, h, refined, (width, height) => {
@@ -109,75 +132,53 @@ export function ImageExport({
       return canvas
     })
   }
-  async function save(format: 'PNG' | 'SVG') {
-    const [w, h] = size.map(Number)
-    if (![w, h].every((n) => Number.isInteger(n) && n >= 64 && n <= 8192) || w * h > 32 * 1024 * 1024) {
-      setMessage('尺寸需为 64–8192 的整数，最多 32 Mi 像素。')
-      return
-    }
-    try {
-      const blob = format === 'PNG' ? await raster(w, h) : freezeVector(false)(w, h)
-      download(blob, 'vector-field-' + id + '.' + format.toLowerCase())
-      setMessage('已导出 ' + format + ' · ' + w + ' × ' + h + ' · 快照 #' + id)
-    } catch (err) {
-      setMessage((err as Error).message)
-    }
-  }
+  const prepare =
+    extend &&
+    (async (signal: AbortSignal) => {
+      const frozenPhase = phase.current
+      const { figure, light: glow, extended, unresolved } = await extend(signal)
+      const draw = movie(false, frozenPhase, figure, glow)
+      return {
+        id,
+        extended,
+        unresolved,
+        preview: (canvas: HTMLCanvasElement, _phase: number, clean = false) =>
+          (clean ? movie(true, frozenPhase, figure, glow) : draw)(canvas, 0),
+        freezeVector: (moving: boolean) => {
+          const rays = glow?.vector(frozenPhase, animation, moving)
+          return (w: number, h: number) =>
+            vectorFile(svg(figure, w, h, (rays ?? '') + vectorNotes(notes)), time)
+        },
+        raster: (w: number, h: number, clean: boolean, refine: boolean) =>
+          rasterPng(w, h, refine, (width, height) => {
+            const canvas = document.createElement('canvas')
+            canvas.width = width
+            canvas.height = height
+            movie(clean, frozenPhase, figure, glow)(canvas, 0)
+            return canvas
+          }),
+      }
+    })
   return (
-    <>
-      <ExportStudio
-        id={id}
-        stale={stale}
-        pending={previewLines || !!(animation.light && animation.plane && !light)}
-        action={action}
-        clock={
-          animation.plane && !animation.light && animation.playing ? () => particleClock.current : undefined
-        }
-        lightClock={
-          light ? () => ({ start: phase.current, speed: animation.playing ? animation.speed : 0 }) : undefined
-        }
-        clean
-        ratio={displayed.w / displayed.h}
-        activate={activate}
-        preview={preview}
-        movie={movie}
-        raster={raster}
-        freezeVector={freezeVector}
-      />
-      <details className="image-export">
-        <summary>{ui('导出图像')}</summary>
-        <small>
-          {stale ? ui('导出对象为保留的有效快照') : ui('当前有效快照')} #{id}
-          {ui(' · 保持视图比例')}
-          {overlay && !light && ui(' · PNG 保存当前粒子尾迹，SVG 保存静态矢量层')}
-        </small>
-        {previewLines && (
-          <small>
-            {stale
-              ? ui('保留了初算帧，恢复有效公式并完成精化后可导出。')
-              : ui('暂停播放或停止操作后自动精化，完成即可导出。')}
-          </small>
-        )}
-        <div className="toolbar prop-pair">
-          {[ui('宽'), ui('高')].map((label, i) => (
-            <label key={label}>
-              {label}{' '}
-              <NumberEntry
-                aria-label={ui('导出') + label}
-                value={size[i]}
-                onChange={(e) => setSize(size.map((v, j) => (i === j ? e.target.value : v)))}
-              />
-            </label>
-          ))}
-          <button disabled={previewLines} onClick={() => save('PNG')}>
-            {ui('导出 PNG')}
-          </button>
-          <button disabled={previewLines} onClick={() => save('SVG')}>
-            {ui('导出 SVG')}
-          </button>
-        </div>
-        {message && <small role="status">{diagnostic(message)}</small>}
-      </details>
-    </>
+    <ExportStudio
+      prepare={prepare}
+      id={id}
+      stale={stale}
+      pending={previewLines || !!(animation.light && animation.plane && !light)}
+      action={action}
+      clock={
+        animation.plane && !animation.light && animation.playing ? () => particleClock.current : undefined
+      }
+      lightClock={
+        light ? () => ({ start: phase.current, speed: animation.playing ? animation.speed : 0 }) : undefined
+      }
+      clean
+      ratio={displayed.w / displayed.h}
+      activate={activate}
+      preview={preview}
+      movie={(clean, phase) => movie(clean, phase)}
+      raster={raster}
+      freezeVector={freezeVector}
+    />
   )
 }

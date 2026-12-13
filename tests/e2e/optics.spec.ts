@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { test, expect, type Page } from '@playwright/test'
 import { preset } from '../fixtures/mvpb-browser'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
@@ -5,7 +8,7 @@ import { join } from 'node:path'
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'off' })
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
-const panel = (p: Page) => p.getByRole('dialog', { name: '导出图像与动图' })
+const panel = (p: Page) => p.getByRole('dialog', { name: '导出中心' })
 async function capture(p: Page, ext: string, key: string) {
   const saving = p.waitForEvent('download', { timeout: 20000 })
   await panel(p)

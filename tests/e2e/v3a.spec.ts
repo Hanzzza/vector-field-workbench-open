@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { preset, download, bytes, openDetails, trackWorkers } from '../fixtures/mvpb-browser'
+import { preset, download, bytes, trackWorkers } from '../fixtures/mvpb-browser'
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'off' })
 const plot = (p: Page) => p.locator('.plot canvas').first()
 async function capture(p: Page, info: TestInfo, name: string, selector = '.plot') {
@@ -89,7 +92,7 @@ test('极坐标径向场 · 同色前后对照、局部 viridis 与矢量导出'
   await capture(page, info, 'radial-B-mono')
   await choose(page.getByLabel('流线配色'), 'viridis')
   await capture(page, info, 'radial-B-viridis')
-  await openDetails(page, '导出图像')
+
   const file = await download(page, '导出 SVG'),
     xml = (await bytes(file)).toString()
   expect(xml).not.toMatch(/<image|data:image/i)
@@ -147,7 +150,7 @@ test('断网运行二维 3000 粒子、暂停与 4K 同帧截图、三维 Points
   await page.getByRole('button', { name: '暂停粒子' }).click()
   const paused = await layer.getAttribute('data-frame')
   await capture(page, info, 'particles-3000')
-  await openDetails(page, '导出图像')
+
   const file = await download(page, '导出 PNG'),
     png = await bytes(file)
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3840, 2160])

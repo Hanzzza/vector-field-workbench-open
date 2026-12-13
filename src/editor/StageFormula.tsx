@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
 import { ui } from '../platform/messages'
 import { useLanguage } from '../platform/locale'
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -173,7 +177,7 @@ export const StageFormula = memo(function StageFormula({ document: doc }: { docu
         <header>
           <strong>{ui('场方程')}</strong>
           <button type="button" popoverTarget={id} popoverTargetAction="hide" aria-label={ui('收起完整公式')}>
-            ×
+            <Glyph name="close"/>
           </button>
         </header>
         {expanded && (

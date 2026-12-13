@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 const words = {
   '': '',
   '散度 div F': 'div F',
@@ -28,6 +31,9 @@ const words = {
   ' · 高对比叠绘': ' · High contrast',
   ' · 零居中': ' · Zero-centered',
   '面密度 · 等长短箭头': 'Areal density · Equal arrows',
+  '周期流纹 · 完整闭合流线':'Periodic field · Closed streamlines',
+  '放大可看清每个涡旋的流向':'Zoom in for flow directions',
+  '流纹沿场方向渐亮':'Streaks brighten in the direction of flow',
   '流线密度 · 局部场强': 'Line density · Magnitude',
   ' · 无有效非零参考值': ' · No nonzero reference',
   低: 'Low',

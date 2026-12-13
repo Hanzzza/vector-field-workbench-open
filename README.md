@@ -1,4 +1,4 @@
-# Vector Field Workbench 0.8.2
+# Vector Field Workbench 0.9.0
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -6,11 +6,11 @@
 
 **Windows 10/11** · In Edge or Chrome, click **Install app** in the address bar and choose a desktop shortcut if offered. Open the workbench and wait for **Offline ready** before disconnecting. No ZIP, commands, Python or Node.js required.
 
-**Fully offline** · [Get the Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.2/vector-field-workbench-web-0.8.2.zip), extract it and double-click **`open-workbench.html`**. No installation, server or port required.
+**Fully offline** · [Get the Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.9.0/vector-field-workbench-web-0.9.0.zip), extract it and double-click **`open-workbench.html`**. No installation, server or port required.
 
 **What does a vector field look like in motion?** Enter an equation, follow the flow in 2D or 3D, then click a point to measure the field strength, divergence and curl. Everything runs locally in your browser.
 
-[Quick start](#quick-start) · [Examples](#examples) · [First experiment](#first-experiment) · [Contribute](CONTRIBUTING.md) · [GPLv3](LICENSE)
+[Quick start](#quick-start) · [User guide](docs/guide.md) · [Examples](#examples) · [First experiment](#first-experiment) · [Contribute](CONTRIBUTING.md) · [GPLv3](LICENSE)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/dipole-still.svg">
@@ -36,7 +36,7 @@ Use the [direct link](https://hanzzza.github.io/vector-field-workbench-open/#wor
 
 ### 2. Open the offline copy
 
-Transfer the [Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.2/vector-field-workbench-web-0.8.2.zip), choose **Extract All**, then double-click **`open-workbench.html`** in the top folder. It opens directly in the workbench, even without internet. Use a recent Edge or Chrome. The file copy stays on this version. Save your scene as JSON before upgrading and keep the folder together for access to source and license files.
+Transfer the [Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.9.0/vector-field-workbench-web-0.9.0.zip), choose **Extract All**, then double-click **`open-workbench.html`** in the top folder. It opens directly in the workbench, even without internet. Use a recent Edge or Chrome. The file copy stays on this version. Save your scene as JSON before upgrading and keep the folder together for access to source and license files.
 
 | If you see… | Try this |
 | --- | --- |
@@ -76,17 +76,21 @@ Open the address printed by Vite. Choose **Skip intro** and **Open workbench**. 
 
 In the rotation field **F(x, y) = (−y, x)**, probe **(1, 0)** and **(2, 0)**. Both vectors point up, but the second is twice as long. The divergence stays at **0** and the scalar curl stays at **2**. Switch to **Streamlines** to see the concentric circles. Each vector is tangent to the circle through its point.
 
+**Measure it.** In **Analysis → Line integral**, choose a circle centered at the origin with radius 1. The counterclockwise circulation is **2π** and the outward flux is **0**. Double the radius and the circulation quadruples. Switch on **Equilibria** to inspect the center.
+
 ## What you can explore
 
 - **Direction and strength.** Switch between a grid, variable-density arrows, streamlines, particles and trails. Rotate a 3D field or inspect a slice. Double-click an axis in the lower right to align the view, then double-click again to flip it. Double-click the center to return to the isometric view.
 - **Slices.** **3D plane** toggles a plane in the volume. In light trails, the plane starts as an outline. Use the badge on the plot to show slice arrows or remove the plane. **2D map** opens a separate flat view.
-- **Time.** Streamlines hold time fixed. Seed a pathline to follow a point through a changing field. Display particles can respawn and use compressed speeds.
+- **Time.** Play a changing field at 12, 24, 30 or 60 fps in the precomputed modes. Streamlines hold time fixed. Seed a pathline to follow a point through a changing field. Display particles can respawn and use compressed speeds.
 - **Equations.** Double-click any component, definition or potential to edit the math. On touchscreens, tap once. On a keyboard, press Enter. Renaming a definition updates its references together. Choose **Source** to paste plain text, LaTeX or several definitions at once. Probe individual points and inspect undefined samples.
-- **Export and sharing.** Save an editable scene as JSON, export PNG or SVG, or make a GIF or APNG. Scene links include equations and parameters. Review them before sharing and use a host your recipient can reach.
+- **Measurements.** Draw circles, rectangles and segments on the plot or enter a parametric path. Reverse it to see both signed integrals change sign. Press `/` for shortcuts.
+- **Export.** Open **Export studio** for PNG, SVG, GIF, APNG and silent MP4 or WebM. Extend open field lines for a still, or [direct a 3D camera move](docs/guide.md#make-a-video) with editable keyframes. Video encoding depends on browser support.
+- **Sharing.** Save an editable scene as JSON. Scene links include equations and parameters. Review them before sharing and use a host your recipient can reach.
 
 ## How it works
 
-The expression engine evaluates a restricted set of operations and uses automatic differentiation. Web Workers sample the field and prepare time sequences. Streamlines are integrated by arc length and pathlines by time. See the [numerical notes in Chinese](docs/guide.zh-CN.md#数值与复现) and the tests under `tests/` in the source package.
+The expression engine evaluates a restricted set of operations and uses automatic differentiation. Web Workers sample the field and prepare time sequences. Streamlines are integrated by arc length and pathlines by time. See the [numerical notes](docs/guide.md#numerical-notes) and the tests under `tests/` in the source package.
 
 This release supports the Web app. The source includes Tauri configuration for developers. No native installer is supplied.
 
@@ -96,4 +100,4 @@ Created by [Hanzzza](https://github.com/Hanzzza) with AI assistance in implement
 
 The original project is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`) and comes without warranty. See the [project notice](NOTICE) and [third-party notices](THIRD_PARTY_LICENSES.md). Download the corresponding source under **Source & license** in the compiled release. See the [release instructions](CONTRIBUTING.md#release) for packaging and verification.
 
-[Back to top](#vector-field-workbench-082) · [简体中文](README.zh-CN.md)
+[Back to top](#vector-field-workbench-090) · [简体中文](README.zh-CN.md)

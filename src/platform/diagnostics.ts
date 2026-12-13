@@ -1,7 +1,11 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { currentLanguage } from './locale'
 import { displayName } from './messages'
 
 const errors = {
+  '此浏览器不支持该视频编码或尺寸。请试试另一种格式或降低分辨率。': 'This video codec or size is unavailable. Try another format or a lower resolution.',
   已复制保留的有效快照: 'Copied last valid snapshot',
   已复制当前有效快照: 'Copied current snapshot',
   已导出保留的有效快照: 'Exported last valid snapshot',

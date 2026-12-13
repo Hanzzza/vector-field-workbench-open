@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { HeavyMode, SceneSettings, SequenceSpec } from '../contracts'
+import { playbackRate, sequenceLength, rates, type SequenceRate } from '../field/rate'
 import { frameTime, nearestFrame } from '../field/sequence'
 import { disposeFrames, launchPool, poolSize, type FrameCache, type Port } from '../workers/pool'
 import { openFrame } from '../workers/frame-storage'
@@ -47,8 +51,8 @@ export function useSequence(
   const settings = history.snapshot().settings
   const [lo, hi] = settings.timeWindow ?? [0, 10]
   const target = settings.sequenceFrames ?? 240
-  const requested =
-    target < 120 ? target : Math.max(2, Math.min(target, Math.round(((hi - lo) * target) / 10)))
+  const rate = playbackRate(target, hi - lo)
+  const requested = sequenceLength(rate, hi - lo)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState<{
     done: number
@@ -79,7 +83,11 @@ export function useSequence(
       const live = history.snapshot(),
         old = previous
       previous = live
-      if (active.current && (old.draft !== live.draft || sequenceChanged(old.settings, live.settings, active.current.spec.request.axes.length === 3)))
+      if (
+        active.current &&
+        (old.draft !== live.draft ||
+          sequenceChanged(old.settings, live.settings, active.current.spec.request.axes.length === 3))
+      )
         clear()
     })
     return () => {
@@ -195,10 +203,13 @@ export function useSequence(
     batch,
     start,
     clear,
-    selectCount(n: number) {
-      if ((n === 36 || n === 60 || n === 96 || n === 120 || n === 240 || n === 300) && n !== target) {
+    rate,
+    selectRate(fps: number) {
+      if (rates.includes(fps as SequenceRate) && fps * 10 !== target) {
         clear()
-        history.configure({ sequenceFrames: n === 240 ? undefined : n })
+        history.configure({
+          sequenceFrames: fps === 24 ? undefined : fps === 12 ? 120 : fps === 30 ? 300 : 600,
+        })
       }
     },
     seek(t: number) {

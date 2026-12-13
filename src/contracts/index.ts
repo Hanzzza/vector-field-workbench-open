@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 export type Dimension = 2 | 3
 export type Axes<T> = readonly [T, T] | readonly [T, T, T]
 export type Coordinates = Axes<number>
@@ -261,6 +264,9 @@ export interface DensityArrow {
   spacing: number
 }
 export interface FlowGeometry {
+  /** One proven fundamental rectangle, in world coordinates. Only closed curves. */
+  reused?: number
+  tile?: {x:number; y:number; width:number; height:number; instances:number}
   mode: FlowConfig['mode']
   referenceUnit: number
   arrowLength: number
@@ -347,6 +353,7 @@ export interface AnalysisSettings {
   particles: ParticleSeed[]
 }
 export interface ScalarGrid {
+  periodic?: boolean
   axes: PlaneAxes
   visibleValues?: Float64Array
   computeMs?: number
@@ -376,8 +383,23 @@ export interface AnimationSettings {
   motion: 'compressed' | 'physical'
   color: 'viridis' | 'solid'
 }
+/** A measurement is independent of the vector sampler and its caches.
+ * Circle: centre & rim. Box: opposite corners. Segment: endpoints.
+ * Parametric curves are evaluated in Cartesian world coordinates. */
+export interface MeasurePath {
+  kind: 'circle' | 'box' | 'segment' | 'custom'
+  a: XY
+  b: XY
+  x: string
+  y: string
+  start: number
+  end: number
+  reverse: boolean
+}
 export interface SceneSettings {
-  sequenceFrames?: 36 | 60 | 96 | 120 | 240 | 300
+  measure?: MeasurePath
+  equilibria?: boolean
+  sequenceFrames?: 36 | 60 | 96 | 120 | 240 | 300 | 600
   timeSpeed?: 0.5 | 1 | 2
   timeWindow?: readonly [number, number]
   viewportMode: 'fill' | 'fixed'

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { legendText, type PlotLanguage } from './legendText'
 import type { Camera, ColorDomain, PlaneAxes, PlotStyle } from '../contracts'
 import { lightInk } from './light-ink'
@@ -47,9 +50,9 @@ export function figure(
   colors: ColorDomain,
   fixedClip = true,
   playback = false,
-  language:PlotLanguage='zh',
+  language: PlotLanguage = 'zh',
 ) {
-  const textFor=legendText(language)
+  const textFor = legendText(language)
   const { view, clip, yt } = plotWindow(
       w,
       h,
@@ -73,7 +76,7 @@ export function figure(
     labels: Label[] = [],
     swatches: Swatch[] = []
   const label = (x: number, y: number, text: string, anchor: Label['anchor'] = 'start') =>
-    labels.push({ x, y, text: text.replace('刻度',textFor('刻度')), anchor })
+    labels.push({ x, y, text: text.replace('刻度', textFor('刻度')), anchor })
   const fmt = (v: number) => formatNumber(v)
   const gap = Math.max(48, 9 * Math.max(fmt(xmin).length, fmt(xmax).length) + 12)
   const xt = axisLabels(xmin, xmax, clip.width, gap, 'x')
@@ -110,8 +113,17 @@ export function figure(
     label(clip.x - 5, top < clip.y + 27 ? top + 19 : clip.y + 10, '↑ y', 'end')
   } else label(x1, clip.y + 5, yt.title, 'end')
   const lowBound = style.colorScale === 'log' ? (colors.positiveMin ?? 0) : colors.min
-  const scalar = scalarFigure(field.background, view.pixel, colors, style,language)
+  const scalar = scalarFigure(field.background, view.pixel, colors, style, language)
   const heat = !!(scalar?.grid.heat && scalar.grid.valid)
+  const repeat = flow?.tile
+  const tile = repeat && {
+    x: view.pixel([repeat.x, repeat.y])[0],
+    y: view.pixel([repeat.x, repeat.y + repeat.height])[1],
+    width: repeat.width * view.scale,
+    height: repeat.height * view.scale,
+  }
+  const short = tile ? Math.min(tile.width, tile.height) / 2 : Infinity
+  const texture = !!tile && !heat && style.theme !== 'paper' && style.color === 'viridis' && short < 86
   const withColor = !field.animated && !density && (style.mode === 'unit' || style.color === 'viridis')
   const fieldKey = !!(
     (withColor && field.valid) ||
@@ -132,16 +144,20 @@ export function figure(
     const dy = stacked ? 57 : 0
     const log = !signed && style.colorScale === 'log'
     const offsetLabel =
-      legendTicks(min, max, 300, log, inner).offset !== undefined ? textFor(' · 基准 ') + compact(min) + textFor(' 加') : ''
+      legendTicks(min, max, 300, log, inner).offset !== undefined
+        ? textFor(' · 基准 ') + compact(min) + textFor(' 加')
+        : ''
     const titleWidth = density ? 0 : Math.ceil(captionWidth(caption + offsetLabel, 12)) + 14
     const box = Math.min(330, slot - titleWidth)
     const pad = Math.min(27, box * 0.115)
     const left = x + titleWidth + pad,
       width = Math.max(1, box - pad * 2),
       y = density ? 24 + dy : 2
-    const ink = (t: number) => field.light && !signed && !heat ? lightInk(t, style.theme) : scalarColor(t, signed, style.theme)
+    const ink = (t: number) =>
+      field.light && !signed && !heat ? lightInk(t, style.theme) : scalarColor(t, signed, style.theme)
     if (min === max) {
-      const title = caption + ' · ' + (log && !min ? textFor('参考范围无正值') : textFor('单值 ') + compact(min))
+      const title =
+        caption + ' · ' + (log && !min ? textFor('参考范围无正值') : textFor('单值 ') + compact(min))
       label(x, 17 + dy, title)
       swatches.push({
         x: x + captionWidth(title, 12) + 8,
@@ -171,7 +187,13 @@ export function figure(
   }
   if (fieldKey)
     ramp(
-      (field.light ? textFor('场强 ') : field.animated ? textFor('粒子速度 ') : shared ? textFor('模长 ') : '') +
+      (field.light
+        ? textFor('场强 ')
+        : field.animated
+          ? textFor('粒子速度 ')
+          : shared
+            ? textFor('模长 ')
+            : '') +
         '|F| · ' +
         (style.colorScale === 'log' ? textFor('对数') : textFor('线性')) +
         (shared && (density || flow?.lines.length) ? textFor(' · 高对比叠绘') : ''),
@@ -189,12 +211,17 @@ export function figure(
   const ref = style.mode === 'true' ? field.max : (field.lengthLimits?.max ?? field.max)
   const refLength = mappedLength(ref, field.max, field.L0, style.mode, style.m0, field.lengthLimits) * scale
   const key: Glyph[] = []
-  if (density) {
+  if (density && flow.tile) {
+    label(12, 17, textFor('周期流纹 · 完整闭合流线'))
+    label(12, 36, textFor('放大可看清每个涡旋的流向'))
+    label(12, h - 12, texture ? textFor('流纹沿场方向渐亮') : textFor('每条线没有固定通量'))
+  } else if (density) {
     const a = flow.mode === 'densityA'
     label(
       12,
       17,
-      (a ? textFor('面密度 · 等长短箭头') : textFor('流线密度 · 局部场强')) + (flow.M === null ? textFor(' · 无有效非零参考值') : ''),
+      (a ? textFor('面密度 · 等长短箭头') : textFor('流线密度 · 局部场强')) +
+        (flow.M === null ? textFor(' · 无有效非零参考值') : ''),
     )
     if (flow.M !== null) {
       const band = Math.min(138, (densityBandRight - 24) / 3)
@@ -285,20 +312,27 @@ export function figure(
     const fraction = colorFraction(m, colors, style.colorScale)
     return colorAt(playback ? Math.round(31 * fraction) / 31 : fraction, style.theme)
   }
+  const layers = tile ? Math.max(1, flow!.lines.length / 4) : 1
+  const lineWidth =
+    flow?.mode === 'densityB'
+      ? Math.min(1.4, Math.max(0.76, short * (texture ? 0.093 : 0.073)))
+      : Math.max(1.65, style.width)
   const curves =
     flow?.lines
       .filter((l) => l.points.length > 1)
-      .map((l) =>
+      .map((l, i) =>
         projectedLine(
           l.points,
           view.pixel,
           overlay.core ?? theme.stream,
-          clip,
+          tile ? undefined : clip,
           flow.mode === 'densityB' ? 68 : 48,
           !overlay.core && style.color === 'viridis'
             ? l.magnitudes?.slice(1).map((m, i) => streamColor(m / 2 + l.magnitudes![i] / 2))
             : undefined,
           flow.mode === 'densityB' ? l.stops : undefined,
+          tile && i % layers && short < 26 ? 0 : Math.min(1, short / 23),
+          texture ? 0.5 + (i % layers) * 0.381966 : undefined,
         ),
       ) ?? []
   const particles = particleFigure(field.paths, view.pixel)
@@ -349,6 +383,12 @@ export function figure(
     casings,
     particles,
     curves,
+    lineWidth,
+    tile,
+    contourWeight: scalar?.period
+      ? Math.min(1, Math.max(0.145, Math.min(scalar.period.width, scalar.period.height) / 164))
+      : 1,
+    rimWidth: Math.min(2.2, Math.max(0.8, short * 0.065)),
     w,
     h,
     field,
@@ -372,7 +412,8 @@ function glyphCasings(heat: boolean, density: boolean, style: PlotStyle) {
       { color: dark ? '#080d14' : '#ffffff', width: style.width + 3.1 },
       { color: dark ? '#ffffff' : '#141c28', width: style.width + 1.45 },
     ]
-  if (heat && dark && style.color === 'solid' && style.mode !== 'unit') return [{ color: 'rgba(6,17,31,.6)', width: style.width + 1.1 }]
+  if (heat && dark && style.color === 'solid' && style.mode !== 'unit')
+    return [{ color: 'rgba(6,17,31,.6)', width: style.width + 1.1 }]
   if (heat) return [{ color: '#ffffff', width: style.width + 1.2 }]
   if (style.theme === 'paper' && (style.color === 'viridis' || style.mode === 'unit'))
     return [{ color: themes.paper.ink, width: style.width + 0.7 }]

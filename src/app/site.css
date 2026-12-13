@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 Hanzzza
+ * SPDX-License-Identifier: GPL-3.0-only
+ * See LICENSE and NOTICE in the project root. */
 @import './opening.css';
 .brand {
   color: inherit;
@@ -103,7 +106,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:lang(en).hud-timeline .tactical-select[aria-label='Frame cache'] {
+:lang(en).hud-timeline .tactical-select[aria-label='Playback frame rate'] {
   width: 93px;
 }
 :lang(en).rail-group .grid-row label {

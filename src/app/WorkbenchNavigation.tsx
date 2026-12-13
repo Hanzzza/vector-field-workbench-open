@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
 import { legalURL } from '../platform/distribution'
 import { useLanguage } from '../platform/locale'
 import { ui } from '../platform/messages'
@@ -136,7 +140,7 @@ export function RailNavigation({ mode, change }: { mode: RailMode; change: (mode
           title={mode === 'focus' ? ui('退出专注输入') : ui('收起控制栏')}
           onClick={() => change(mode === 'focus' ? 'standard' : 'collapsed')}
         >
-          ‹
+          <Glyph name="left" size={13}/>
         </button>
         <span className="rail-dots" aria-hidden="true">
           {(['collapsed', 'standard', 'focus'] as const).map((v) => (
@@ -150,7 +154,7 @@ export function RailNavigation({ mode, change }: { mode: RailMode; change: (mode
           disabled={mode === 'focus'}
           onClick={() => change('focus')}
         >
-          ›
+          <Glyph name="right" size={13}/>
         </button>
       </div>
     </nav>
@@ -171,8 +175,9 @@ export function useWorkbenchKeys(help: boolean, setHelp: (open: boolean) => void
     )
       return
     if (e.key === 'Escape' && document.querySelector('.formula-sheet:popover-open')) return
-    if (document.querySelector('dialog[open]') || (e.key==='?' && document.querySelector('main[data-presenting]'))) return
-    if (e.key === '?') setHelp(!help)
+    const shortcuts = e.key === '?' || e.key === '/'
+    if (document.querySelector('dialog[open]') || (shortcuts && document.querySelector('main[data-presenting]'))) return
+    if (shortcuts) setHelp(!help)
     else if (e.key === 'Escape') {
       setHelp(false)
       window.dispatchEvent(new Event('vf-close'))
@@ -209,17 +214,17 @@ export function ShortcutCard({ open, toggle }: { open: boolean; toggle: () => vo
         aria-label={ui('快捷键帮助')}
         aria-expanded={open}
         aria-controls="shortcuts"
-        title={ui('快捷键 (?)')}
+        title={ui('快捷键 (/)')} aria-keyshortcuts="/ ?"
         onClick={toggle}
       >
-        ?
+        <Glyph name="help" size={18}/>
       </button>
       {open && (
         <div className="shortcut-card" role="dialog" aria-label={ui('快捷键速查')} id="shortcuts">
           <header>
             <h2>{ui('快捷键速查')}</h2>
             <button aria-label={ui('关闭快捷键')} onClick={toggle}>
-              ×
+              <Glyph name="close"/>
             </button>
           </header>
           <dl>
@@ -227,7 +232,7 @@ export function ShortcutCard({ open, toggle }: { open: boolean; toggle: () => vo
               ['R', ui('重置当前视角')],
               ['Space', ui('播放或暂停光迹、粒子或时间轴')],
               ['Esc', ui('结束放种，关闭浮层')],
-              ['?', ui('打开或收起快捷键')],
+              ['/   ?', ui('打开或收起快捷键')],
             ].map(([key, act]) => (
               <div key={key}>
                 <dt>
@@ -241,7 +246,7 @@ export function ShortcutCard({ open, toggle }: { open: boolean; toggle: () => vo
           <p>{ui('三维 · 拖动旋转，右键平移，滚轮缩放。单击箭头或切片查询坐标。')}</p>
           <small>{ui('编辑公式或输入数值时，按键留给输入框。')}</small>
           <a className="source-link" href={legalURL} target="_blank" rel="noopener noreferrer">
-            {zh ? '源码与许可' : 'Source & license'} · GPLv3 ↗
+            {zh ? '源码与许可' : 'Source & license'} · GPLv3 <Glyph name="out" size={13}/>
           </a>
         </div>
       )}

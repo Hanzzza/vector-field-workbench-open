@@ -1,4 +1,8 @@
-import { maxLightTrails, maxVolumeLines } from '../contracts'
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
+import { volumeBudget, relativeLines } from '../field/volume-budget'
 import { useLanguage } from '../platform/locale'
 import { diagnostic } from '../platform/diagnostics'
 import { ui, displayName } from '../platform/messages'
@@ -27,6 +31,7 @@ import { Particles, ProbeStatus } from './AnalysisControls'
 import { exactVelocity } from '../field/velocity'
 import { probeReader } from '../field/probe'
 import { depthProfile } from '../render/depth'
+import { continuePaths } from './continuePaths'
 import { volumeFigure } from '../render/volume-figure'
 import { VolumeView } from '../render/volume-view'
 import { alignedTarget, alignedView } from '../render/orientation'
@@ -94,12 +99,15 @@ export function VolumePanel({
   const [error, setError] = useState(''),
     [retry, setRetry] = useState(0),
     [sliceRequested, setFallback] = useState(false)
-  const volume = settings.volume, slice = volume.slice
+  const volume = settings.volume,
+    slice = volume.slice
   const planeOn = slice.axis !== 'off'
   // A pending reply must never resurrect an old plane, including its hit test.
   const selected = batch.slice?.plane
-  const sliceData = planeOn && selected?.axis === slice.axis && selected.value === slice.value &&
-    selected.mode === slice.mode ? batch.slice : undefined
+  const sliceData =
+    planeOn && selected?.axis === slice.axis && selected.value === slice.value && selected.mode === slice.mode
+      ? batch.slice
+      : undefined
   const active = sliceData?.plane
   const fallback = sliceRequested && !!sliceData
   const temporarySlice = useRef(false)
@@ -166,9 +174,28 @@ export function VolumePanel({
     ],
   )
   const fig = useMemo(
-    () => volumeFigure(axes, sliceData === batch.slice ? batch : { ...batch, slice: sliceData },
-      geometryStyle, colors, settings.animation.color, luminous, language, showSliceField),
-    [axes, batch, sliceData, geometryStyle, colors, settings.animation.color, luminous, language, showSliceField],
+    () =>
+      volumeFigure(
+        axes,
+        sliceData === batch.slice ? batch : { ...batch, slice: sliceData },
+        geometryStyle,
+        colors,
+        settings.animation.color,
+        luminous,
+        language,
+        showSliceField,
+      ),
+    [
+      axes,
+      batch,
+      sliceData,
+      geometryStyle,
+      colors,
+      settings.animation.color,
+      luminous,
+      language,
+      showSliceField,
+    ],
   )
   useLayoutEffect(() => {
     try {
@@ -185,7 +212,7 @@ export function VolumePanel({
           history.configure({ orbit: v })
         },
         setError,
-        tips => compass.current?.place(tips),
+        (tips) => compass.current?.place(tips),
       )
       setError('')
     } catch (err) {
@@ -309,9 +336,14 @@ export function VolumePanel({
     }
     setFallback(!sliceRequested)
   }
-  const overlayText = slice.mode === 'densityB'
-    ? showSliceField ? ui('隐藏切片流线') : ui('显示切片流线')
-    : showSliceField ? ui('隐藏切片箭头') : ui('显示切片箭头')
+  const overlayText =
+    slice.mode === 'densityB'
+      ? showSliceField
+        ? ui('隐藏切片流线')
+        : ui('显示切片流线')
+      : showSliceField
+        ? ui('隐藏切片箭头')
+        : ui('显示切片箭头')
   function seed(p: XYZ) {
     if (stale || volume.seeds.length >= 64) return
     history.configure({
@@ -334,41 +366,60 @@ export function VolumePanel({
       <RailTools area="view">
         <div className="view-tools">
           <div>
-            {!fallback && <>
-            {(['iso', 'XY', 'XZ', 'YZ'] as const).map((v) => (
-              <button
-                key={v}
-                aria-pressed={aligned === v}
-                title={ui('平行投影视角')}
-                onClick={() => engine.current?.align(v)}
-              >
-                {v === 'iso' ? ui('等轴') : v}
-              </button>
-            ))}
-            <button
-              aria-label={ui('重置三维视角')}
-              title={ui('重置三维视角')}
-              onClick={() => engine.current?.setOrbit(defaultOrbit())}
-            >
-              <span className="orbit-reset-text">{ui('重置')}</span>
-              <svg className="orbit-reset-glyph" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-                <path d="M2 2v5h5M2.2 7a6 6 0 1 1 .7 4"/>
-              </svg>
-            </button>
-            <button
-              className="plane-toggle"
-              aria-pressed={planeOn}
-              aria-label={ui('三维切片开关')}
-              title={planeOn ? ui('关闭三维切片') : ui('添加三维切片')}
-              onClick={togglePlane}
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">
-                <path d="M1 8 8 4.5 15 8 8 11.5Z" fill="currentColor" fillOpacity=".2"/>
-                <path d="M4 4V2h8v2M4 12v2h8v-2"/>
-              </svg>
-              {ui('3D 切片')}
-            </button>
-            </>}
+            {!fallback && (
+              <>
+                {(['iso', 'XY', 'XZ', 'YZ'] as const).map((v) => (
+                  <button
+                    key={v}
+                    aria-pressed={aligned === v}
+                    title={ui('平行投影视角')}
+                    onClick={() => engine.current?.align(v)}
+                  >
+                    {v === 'iso' ? ui('等轴') : v}
+                  </button>
+                ))}
+                <button
+                  aria-label={ui('重置三维视角')}
+                  title={ui('重置三维视角')}
+                  onClick={() => engine.current?.setOrbit(defaultOrbit())}
+                >
+                  <span className="orbit-reset-text">{ui('重置')}</span>
+                  <svg
+                    className="orbit-reset-glyph"
+                    aria-hidden="true"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <path d="M2 2v5h5M2.2 7a6 6 0 1 1 .7 4" />
+                  </svg>
+                </button>
+                <button
+                  className="plane-toggle"
+                  aria-pressed={planeOn}
+                  aria-label={ui('三维切片开关')}
+                  title={planeOn ? ui('关闭三维切片') : ui('添加三维切片')}
+                  onClick={togglePlane}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.35"
+                    aria-hidden="true"
+                  >
+                    <path d="M1 8 8 4.5 15 8 8 11.5Z" fill="currentColor" fillOpacity=".2" />
+                    <path d="M4 4V2h8v2M4 12v2h8v-2" />
+                  </svg>
+                  {ui('3D 切片')}
+                </button>
+              </>
+            )}
             <button
               aria-label={sliceRequested ? ui('返回三维视图') : ui('打开二维切片视图')}
               title={sliceRequested ? ui('返回三维视图') : ui('打开二维切片视图')}
@@ -426,11 +477,7 @@ export function VolumePanel({
                   referenceM: undefined,
                   ...(mode === 'density' && !volume.density ? { density: defaultVolumeDensity() } : {}),
                   globalLines:
-                    mode === 'light'
-                      ? maxLightTrails
-                      : mode === 'lines'
-                        ? Math.min(maxVolumeLines, volume.globalLines || 64)
-                        : 0,
+                    mode === 'light' || mode === 'lines' ? volumeBudget(volume.axes, mode === 'light') : 0,
                 },
                 style: { ...settings.style, particlesOnly: mode === 'particles', referenceArrows: false },
                 animation: {
@@ -501,26 +548,23 @@ export function VolumePanel({
             />
           )}
           {!!volume.globalLines && (
-            <label>
-              {luminous ? ui('光迹数量') : ui('全局流线数量')}{' '}
-              <TacticalSelect
-                value={volume.globalLines}
-                onValueChange={(value) => history.configure({ volume: { ...volume, globalLines: +value } })}
-              >
-                {[
-                  ...new Set([
-                    48,
-                    64,
-                    maxVolumeLines,
-                    ...(luminous ? [192, maxLightTrails] : []),
-                    volume.globalLines,
-                  ]),
-                ]
-                  .sort((a, b) => a - b)
-                  .map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-              </TacticalSelect>
+            <label className="quick-density" title={ui('按体域与采样分辨率自动布线。相邻曲线太近时会合并。')}>
+              {luminous ? ui('光迹密度') : ui('流线密度')}
+              <InstrumentSlider
+                min={Math.min(0.25, relativeLines(volume.axes, luminous, volume.globalLines))}
+                max={Math.max(1.5, relativeLines(volume.axes, luminous, volume.globalLines))}
+                step={0.05}
+                aria-label={luminous ? ui('光迹密度') : ui('流线密度')}
+                value={relativeLines(volume.axes, luminous, volume.globalLines)}
+                onChange={(e) =>
+                  history.configure({
+                    volume: { ...volume, globalLines: volumeBudget(volume.axes, luminous, +e.target.value) },
+                  })
+                }
+              />
+              <output className="reading">
+                {relativeLines(volume.axes, luminous, volume.globalLines).toFixed(2)}×
+              </output>
             </label>
           )}
           {(!!volume.globalLines || settings.style.particlesOnly) && (
@@ -636,15 +680,31 @@ export function VolumePanel({
           }}
         />
         <canvas ref={overlay} className="volume-overlay" aria-hidden />
-        <ViewCompass ref={compass} hidden={!!error} aligned={cameraTarget} turn={target => engine.current?.align(target)} />
+        <ViewCompass
+          ref={compass}
+          hidden={!!error}
+          aligned={cameraTarget}
+          turn={(target) => engine.current?.align(target)}
+        />
         {planeOn && (
           <div className="slice-chip" role="group" aria-label={ui('当前切片')}>
-            <strong>{ui('切片')} {slice.axis} = {format(slice.value)}</strong>
-            <button aria-pressed={showSliceField} onClick={() => setOverlayChoice({ key: overlayKey, visible: !showSliceField })}>
+            <strong>
+              {ui('切片')} {slice.axis} = {format(slice.value)}
+            </strong>
+            <button
+              aria-pressed={showSliceField}
+              onClick={() => setOverlayChoice({ key: overlayKey, visible: !showSliceField })}
+            >
               {overlayText}
             </button>
-            <button className="plane-close" aria-label={ui('关闭三维切片')}
-              title={ui('关闭三维切片')} onClick={togglePlane}>×</button>
+            <button
+              className="plane-close"
+              aria-label={ui('关闭三维切片')}
+              title={ui('关闭三维切片')}
+              onClick={togglePlane}
+            >
+              <Glyph name="close" size={15} />
+            </button>
           </div>
         )}
       </div>
@@ -714,7 +774,9 @@ export function VolumePanel({
           />
         )}
       </RailTools>
-      {fallback && sliceData && <SliceMap expanded slice={sliceData} style={settings.style} pick={(p) => pick(p, '二维切片位置')} />}
+      {fallback && sliceData && (
+        <SliceMap expanded slice={sliceData} style={settings.style} pick={(p) => pick(p, '二维切片位置')} />
+      )}
       <section className="probe probe-space">
         <div className="section-heading">
           <h3>{ui('三维点探针')}</h3>
@@ -809,6 +871,37 @@ export function VolumePanel({
           stale={stale}
         />
         <VolumeExport
+          extend={
+            batch.global3?.length || batch.lines3?.length
+              ? async (signal) => {
+                  const {
+                    batch: updated,
+                    extended,
+                    unresolved,
+                  } = await continuePaths(
+                    {
+                      batch,
+                      axes,
+                      programs,
+                      env: environment,
+                      spatial: volume.seeds,
+                    },
+                    signal,
+                  )
+                  const figure = volumeFigure(
+                    axes,
+                    { ...updated, slice: sliceData },
+                    style,
+                    colors,
+                    settings.animation.color,
+                    luminous,
+                    language,
+                    showSliceField,
+                  )
+                  return { figure, extended, unresolved }
+                }
+              : undefined
+          }
           luminous={luminous}
           live={settings.playing}
           particles={settings.animation.volume && settings.animation.playing}

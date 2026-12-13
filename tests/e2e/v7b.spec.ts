@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { choose } from '../fixtures/choose'
-import { bytes, download, openDetails, preset, trackWorkers } from '../fixtures/mvpb-browser'
+import { bytes, download, preset, trackWorkers } from '../fixtures/mvpb-browser'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 const dir = process.env.V7B_EVIDENCE
@@ -193,7 +196,7 @@ test('电偶极子热图叠绘、端点及后台通道', async ({ page }, i) => 
   await layer(() => page.getByLabel('等高线级数').fill('11'))
   await expect(c).toHaveAttribute('aria-description', /高对比叠绘/)
   await shot(page, i, '04-dipole-magnitude-heatmap-streamlines')
-  await openDetails(page, '导出图像')
+
   const xml = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(xml).not.toMatch(/<image\b|data:image|foreignObject/i)
   if (dir) await writeFile(join(dir, 'verification', i.project.name + '-dipole.svg'), xml)

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
 import { diagnostic } from '../platform/diagnostics'
 import { ui, displayName } from '../platform/messages'
 import { StageFormula } from '../editor/StageFormula'
@@ -417,7 +421,7 @@ export function App({
         emitted = frameTime(spec.interval, spec.count, nearestFrame(spec.interval, spec.count, phase))
         if (s.time !== emitted) history.configure({ time: emitted, densityReference: s.densityReference })
         last = now
-      } else if (now - last >= 32 && readyForTick.current) {
+      } else if (now - last >= 15 && readyForTick.current) {
         const s = history.snapshot().settings
         const [min, max] = s.timeWindow ?? [0, 10]
         history.configure({
@@ -694,7 +698,7 @@ export function App({
               <polygon points="53.9,10.1 27.4,36.6 36.4,58.1" fill="var(--facet-blue)" />
             </svg>
             <h1>{zh ? '向量场工作台' : 'Vector Field Workbench'}</h1>
-            <small className="edition">v0.8.2</small>
+            <small className="edition">v0.9.0</small>
           </a>
           <small className="offline" role="status" title={diagnostic(offline.status)} data-ready={offline.status === '离线就绪'}>
             <span>{diagnostic(offline.status)}</span>{' '}
@@ -1005,7 +1009,7 @@ export function App({
               <div className="plot-title">
                 {collapsed && !presenting && (
                   <button aria-label={ui('展开控制栏')} onClick={() => changeRail('standard')}>
-                    {ui('› 控制栏')}
+                    <Glyph name="right" size={13}/> {ui('控制栏')}
                   </button>
                 )}
                 <small className="hud-index">

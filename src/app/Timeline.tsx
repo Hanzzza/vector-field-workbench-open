@@ -1,3 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
+import { rates } from '../field/rate'
 import { diagnostic } from '../platform/diagnostics'
 import { ui, displayName } from '../platform/messages'
 import { TacticalSelect } from './TacticalSelect'
@@ -16,8 +21,12 @@ export function Timeline({
   const [min, max] = settings.timeWindow ?? [0, 10]
   return (
     <div className="hud-timeline" role="group" aria-label={ui('场时间控制')}>
-      <button onClick={() => change({ playing: !settings.playing, reference: null })}>
-        <span aria-hidden>{settings.playing ? 'Ⅱ' : '▶'} </span>
+      <button
+        className="transport-key"
+        data-playing={settings.playing}
+        onClick={() => change({ playing: !settings.playing, reference: null })}
+      >
+        <Glyph name={settings.playing ? 'pause' : 'play'} size={14} />
         {settings.playing ? ui('暂停') : ui('播放')}
       </button>
       <output title={String(sequence.frame?.time ?? settings.time)}>t = {settings.time.toFixed(2)} s</output>
@@ -68,14 +77,14 @@ export function Timeline({
       {sequence.mode && (
         <>
           <TacticalSelect
-            aria-label={ui('预计算帧数')}
+            aria-label={ui('播放帧率')}
             title={ui('序列的时间分辨率')}
-            value={settings.sequenceFrames ?? 240}
-            onValueChange={(value) => sequence.selectCount(+value)}
+            value={sequence.rate}
+            onValueChange={(value) => sequence.selectRate(+value)}
           >
-            {[120, 240, 300, 36, 60, 96].map((n) => (
+            {rates.map((n) => (
               <option key={n} value={n}>
-                {n >= 120 ? n / 10 + ui(' 帧/秒') : n + ui(' 帧')}
+                {n + ui(' 帧/秒')}
               </option>
             ))}
           </TacticalSelect>
@@ -90,7 +99,8 @@ export function Timeline({
               }
               onClick={() => sequence.clear()}
             >
-              {sequence.count === sequence.requested ? ui('已缓存') : ui('自适应缓存')} {sequence.count}{ui(' 帧 ×')}
+              {sequence.count === sequence.requested ? ui('已缓存') : ui('自适应缓存')} {sequence.count}
+              {ui(' 帧')} <Glyph name="close" size={12} />
             </button>
           )}
         </>

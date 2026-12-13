@@ -1,10 +1,14 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { openStudio } from '../fixtures/mvpb-browser'
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { build } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { preset, download, bytes, openDetails } from '../fixtures/mvpb-browser'
+import { preset, download, bytes } from '../fixtures/mvpb-browser'
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'off' })
 const radio = (p: Page, name: string) => p.getByRole('radio', { name, exact: true })
@@ -117,7 +121,9 @@ test('四种完整几何序列：同输入 60 帧串并行对比、跨帧标尺�
     await preset(page, name)
     await show(page)
     await radio(page, mode).check()
-    await choose(page.getByLabel('预计算帧数'), '60')
+    await page.locator('.time-window input[name=max]').fill('5')
+    await button(page, '应用时段').click()
+    await choose(page.getByLabel('播放帧率'), '12')
     await expect(hud(page)).toHaveText('已完成采样', { timeout: 20000 })
     await button(page, '播放').click()
     const modal = page.getByRole('dialog', { name: '时变序列预计算' })
@@ -148,7 +154,7 @@ test('四种完整几何序列：同输入 60 帧串并行对比、跨帧标尺�
     await page.waitForTimeout(270)
     await stop(page)
     await time(page).press('End')
-    await expect(hud(page)).toHaveAttribute('data-field-time', '10')
+    await expect(hud(page)).toHaveAttribute('data-field-time', '5')
     await time(page).press('Home')
     await expect(hud(page)).toHaveAttribute('data-field-time', '0')
     if (dim === 2)
@@ -169,7 +175,7 @@ test('四种完整几何序列：同输入 60 帧串并行对比、跨帧标尺�
             Number(document.querySelector('.hud-sampling [role=status]')?.getAttribute('data-field-time')),
           )
         const begin = performance.now()
-        set.call(slider, String((10 * (i % 60)) / 59))
+        set.call(slider, String((5 * (i % 60)) / 59))
         slider.dispatchEvent(new Event('input', { bubbles: true }))
         input.push(performance.now() - begin)
       }
@@ -229,7 +235,7 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   await preset(page, '呼吸源汇')
   await radio(page, '流线').check()
   await show(page)
-  await choose(page.getByLabel('预计算帧数'), '36')
+  await choose(page.getByLabel('播放帧率'), '12')
   for (const esc of [false, true]) {
     await button(page, '播放').click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -246,7 +252,7 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   expect(t).toBe(10)
   const readout = await page.getByTestId('probe-values').getAttribute('title')
   expect(readout).toContain(String(Math.cos(t) - 1))
-  await openDetails(page, '导出图像')
+
   const svg = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(svg).toContain('data-field-time="10"')
   expect(svg).not.toMatch(/<image\b|data:image/i)
@@ -255,8 +261,10 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
     (c as HTMLCanvasElement).clientWidth,
     (c as HTMLCanvasElement).clientHeight,
   ])
-  await page.getByLabel('导出宽', { exact: true }).fill(String(size[0]))
-  await page.getByLabel('导出高', { exact: true }).fill(String(size[1]))
+  await openStudio(page, 'PNG', false)
+  await page.getByRole('button', { name: '锁定宽高比' }).click()
+  await page.getByLabel('输出宽度', { exact: true }).fill(String(size[0]))
+  await page.getByLabel('输出高度', { exact: true }).fill(String(size[1]))
   const raster = await bytes(await download(page, '导出 PNG'))
   const difference = await target.evaluate(async (el, data) => {
     const canvas = el as HTMLCanvasElement,
@@ -300,8 +308,8 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   await play(page)
   await stop(page)
   await time(page).press('End')
-  await openDetails(page, '三维图像导出')
-  const projected = (await bytes(await download(page, '导出投影 SVG'))).toString()
+
+  const projected = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(projected).toContain('data-field-time="10"')
   expect(projected).not.toMatch(/<image\b|data:image/i)
   if (evidence) await writeFile(join(evidence, 'cached-3d.svg'), projected)
@@ -312,7 +320,7 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   expect(await messages(page)).toBe(posts)
 })
 
-test('轻模式无需帧池，96 帧档与区间变更按场景生效', async ({ page }) => {
+test('轻模式无需帧池，12 帧/秒与区间变更按场景生效', async ({ page }) => {
   test.setTimeout(45000)
   await track(page)
   await page.goto('/?lang=zh#workbench')
@@ -327,10 +335,10 @@ test('轻模式无需帧池，96 帧档与区间变更按场景生效', async ({
     }
   }
   await radio(page, '变密度').check()
-  await choose(page.getByLabel('预计算帧数'), '96')
+  await choose(page.getByLabel('播放帧率'), '12')
   await play(page)
   await stop(page)
-  await expect(cache(page)).toContainText('96 帧')
+  await expect(cache(page)).toContainText('120 帧')
   await time(page).press('End')
   await expect(hud(page)).toHaveAttribute('data-field-time', '10')
   await page.locator('.time-window input[name=max]').fill('4')
@@ -340,6 +348,6 @@ test('轻模式无需帧池，96 帧档与区间变更按场景生效', async ({
   await stop(page)
   await time(page).press('End')
   await expect(hud(page)).toHaveAttribute('data-field-time', '4')
-  await choose(page.getByLabel('预计算帧数'), '36')
+  await choose(page.getByLabel('播放帧率'), '30')
   await expect(cache(page)).toHaveCount(0)
 })

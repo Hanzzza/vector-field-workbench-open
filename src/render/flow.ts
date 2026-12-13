@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { XY, Stop } from '../contracts'
 import type { Glyph } from './field'
 
@@ -14,6 +17,8 @@ export function projectedLine(
   interval = 48,
   segmentColors?: string[],
   stops?: readonly Stop[],
+  markerScale = 1,
+  weave?: number,
 ): ProjectedLine {
   const projected = points.map(pixel),
     lengths: number[] = []
@@ -67,8 +72,24 @@ export function projectedLine(
     }
     arc += d
   }
+  if (weave !== undefined && total > 0) {
+    // A compact directional texture on genuine, closed RK paths. Weight
+    // the ink by arc length. Neighbouring contours have staggered tips;
+    // their positions are stationary in the cell, never frame-random.
+    let distance = 0
+    for (const run of runs) {
+      const begin = distance
+      for (let j = 1; j < run.points.length; j++) {
+        const a = run.points[j - 1],
+          b = run.points[j]
+        distance += Math.hypot(b[0] - a[0], b[1] - a[1])
+      }
+      const fraction = ((0.5 * (begin + distance)) / total + weave) % 1
+      run.opacity = Math.round(16 * (0.32 + 0.68 * fraction ** 1.65)) / 16
+    }
+  }
   const marks: Glyph[] = []
-  const markSize = interval === 48 ? 16 : 9
+  const markSize = (interval === 48 ? 16 : 9) * markerScale
   let target = total < 16 ? Infinity : total <= interval ? total / 2 : interval / 2
   let start = 0
   for (let i = 0; i < lengths.length; i++) {
@@ -91,7 +112,7 @@ export function projectedLine(
       const t = (target - start) / d,
         dx = ((b[0] - a[0]) / d) * markSize,
         dy = ((b[1] - a[1]) / d) * markSize
-      if (opacityAt(target) >= 0.99)
+      if (markSize > 0 && opacityAt(target) >= 0.99)
         marks.push({
           index: -1,
           kind: 'arrow',

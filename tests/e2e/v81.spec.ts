@@ -1,7 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { preset, openDetails, bytes, download } from '../fixtures/mvpb-browser'
+import { preset, bytes, download } from '../fixtures/mvpb-browser'
 import { choose } from '../fixtures/choose'
 
 const root = process.env.V81_EVIDENCE
@@ -65,7 +68,7 @@ for (const [name, mode, key] of [
     await p.locator('.rail-tabs button').nth(1).click()
     await p.getByRole('radio', { name: mode, exact: true }).check()
     await ready(p)
-    await expect(p.getByLabel('预计算帧数')).toContainText('24 帧/秒')
+    await expect(p.getByLabel('播放帧率')).toContainText('24 帧/秒')
     await button(p, '播放').click()
     await expect(button(p, '清除帧缓存')).toContainText('已缓存 240 帧', { timeout: 52000 })
     await p.waitForTimeout(240)
@@ -146,8 +149,8 @@ test('简洁中文导航、双量尺和三维投影刻度在两种视口下无�
       await ready(p)
       const key = (volume ? '07-projection-' : '06-dual-') + width
       await shot(p, i, key)
-      await openDetails(p, volume ? '三维图像导出' : '导出图像')
-      const xml = (await bytes(await download(p, volume ? '导出投影 SVG' : '导出 SVG'))).toString()
+
+      const xml = (await bytes(await download(p, '导出 SVG'))).toString()
       expect(xml).not.toMatch(/<image\b|data:image|foreignObject|NaN|Infinity/)
       const measured = await p.evaluate((xml) => {
         const d = new DOMParser().parseFromString(xml, 'image/svg+xml')

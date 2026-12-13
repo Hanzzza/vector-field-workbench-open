@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { heatmap } from './heatmap'
 import { particleColor } from './analysis'
 import type { Figure } from './figure'
@@ -115,7 +118,13 @@ export function paint(
     c.beginPath()
     c.rect(r.x, r.y, r.width, r.height)
     c.clip()
-    heatmap(c, f.scalar, r, fit, f.style.theme, interaction)
+    const { scalar } = f
+    if (scalar.period && scalar.grid.heat) {
+      const b = scalar.period
+      drawPeriods(c, f, fit, b, (surface, resolution) =>
+        heatmap(surface, scalar, b, resolution, f.style.theme, false),
+      )
+    } else heatmap(c, scalar, r, fit, f.style.theme, interaction)
     c.restore()
   }
   for (const l of f.lines) {
@@ -131,21 +140,26 @@ export function paint(
   c.beginPath()
   c.rect(r.x, r.y, r.width, r.height)
   c.clip()
-  if (f.scalar) {
-    c.lineCap = 'round'
-    c.beginPath()
-    for (const s of f.scalar.lines) {
-      c.moveTo(...s.a)
-      c.lineTo(...s.b)
+  if (f.scalar?.lines.length) {
+    const { scalar } = f
+    function contours(ctx: Surface) {
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      for (const s of scalar.lines) {
+        ctx.moveTo(...s.a)
+        ctx.lineTo(...s.b)
+      }
+      if (f.overlay.halo) {
+        ctx.strokeStyle = f.overlay.contourHalo ?? f.overlay.halo
+        ctx.lineWidth = 2.65 * f.contourWeight
+        ctx.stroke()
+      }
+      ctx.strokeStyle = f.overlay.contour
+      ctx.lineWidth = 1.25 * f.contourWeight
+      ctx.stroke()
     }
-    if (f.overlay.halo) {
-      c.strokeStyle = f.overlay.contourHalo ?? f.overlay.halo
-      c.lineWidth = 2.65
-      c.stroke()
-    }
-    c.strokeStyle = f.overlay.contour
-    c.lineWidth = 1.25
-    c.stroke()
+    if (scalar.period) drawPeriods(c, f, fit, scalar.period, contours)
+    else contours(c)
   }
   c.save()
   if (interaction) drawCachedField(c, f, fit)
@@ -155,69 +169,8 @@ export function paint(
     strokeField(c, f)
   }
   c.restore()
-  c.lineCap = 'round'
-  c.strokeStyle = f.theme.stream
-  const lineWidth = f.field.flow?.mode === 'densityB' ? 1.4 : Math.max(1.65, f.style.width)
-  c.lineWidth = lineWidth
-  c.lineJoin = 'round'
-  // Batch opaque paths once per colour. Faded runs share the same
-  // arc-length opacity and casing in Canvas, PNG and vector exports.
-  const runs = new Map<string, Path2D>()
-  const fades = new Map<number, Map<string, Path2D>>()
-  function bucket(color: string, opacity = 1) {
-    let group = runs
-    if (opacity !== 1) {
-      const faded = fades.get(opacity)
-      if (faded) group = faded
-      else fades.set(opacity, (group = new Map()))
-    }
-    let path = group.get(color)
-    if (!path) group.set(color, (path = new Path2D()))
-    return path
-  }
-  const halo = f.overlay.halo && f.curves.length ? new Path2D() : undefined
-  const rims = new Map<number, Path2D>()
-  function add(path: Path2D, points: readonly (readonly [number, number])[]) {
-    path.moveTo(...points[0])
-    for (let j = 1; j < points.length; j++) path.lineTo(...points[j])
-  }
-  for (const line of f.curves) {
-    for (const run of line.runs) {
-      if (!run.opacity) continue
-      add(bucket(run.color, run.opacity), run.points)
-      if (halo) {
-        if (run.opacity === 1) add(halo, run.points)
-        else {
-          let rim = rims.get(run.opacity)
-          if (!rim) rims.set(run.opacity, (rim = new Path2D()))
-          add(rim, run.points)
-        }
-      }
-    }
-    for (const mark of line.marks) {
-      traceGlyph(bucket(mark.color), mark)
-      if (halo) traceGlyph(halo, mark)
-    }
-  }
-  if (halo) {
-    c.strokeStyle = f.overlay.halo!
-    c.lineWidth = lineWidth + 2.2
-    c.stroke(halo)
-    for (const [opacity, rim] of rims) {
-      c.globalAlpha = opacity
-      c.stroke(rim)
-    }
-    c.lineWidth = lineWidth
-  }
-  function drawGroup(group: Map<string, Path2D>, opacity: number) {
-    c!.globalAlpha = opacity
-    for (const [color, path] of group) {
-      c!.strokeStyle = color
-      c!.stroke(path)
-    }
-  }
-  for (const [opacity, group] of fades) drawGroup(group, opacity)
-  drawGroup(runs, 1)
+  if (f.tile) drawPeriods(c, f, fit, f.tile, (ctx) => drawCurves(ctx, f))
+  else drawCurves(c, f)
   c.strokeStyle = particleColor
   c.fillStyle = particleColor
   c.lineWidth = 2.7
@@ -262,4 +215,97 @@ export function paint(
   }
   // Later passes (e.g. particle overlays) draw in output pixels.
   c.resetTransform()
+}
+
+type Surface = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+
+function drawPeriods(
+  c: Surface,
+  f: Figure,
+  fit: number,
+  t: Figure['clip'],
+  draw: (ctx: Surface, resolution: number) => void,
+) {
+  // The texture is a supersampled copy of the true integral curves. Apply
+  // the exact (fractional) period so there is no phase drift across the plot.
+  const resolution = Math.min(2.5 * fit, 2048 / Math.max(t.width, t.height))
+  const w = Math.ceil(t.width * resolution),
+    h = Math.ceil(t.height * resolution)
+  const image =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : document.createElement('canvas')
+  image.width = w
+  image.height = h
+  const ctx = image.getContext('2d') as Surface
+  ctx.scale(w / t.width, h / t.height)
+  ctx.translate(-t.x, -t.y)
+  draw(ctx, resolution)
+  const ink = c.createPattern(image, 'repeat')!
+  ink.setTransform(new DOMMatrix([t.width / w, 0, 0, t.height / h, t.x, t.y]))
+  c.fillStyle = ink
+  c.fillRect(f.clip.x, f.clip.y, f.clip.width, f.clip.height)
+}
+function drawCurves(c: Surface, f: Figure) {
+  c.lineCap = 'round'
+  c.strokeStyle = f.theme.stream
+  const lineWidth = f.lineWidth
+  c.lineWidth = lineWidth
+  c.lineJoin = 'round'
+  // Batch opaque paths once per colour. Faded runs share the same
+  // arc-length opacity and casing in Canvas, PNG and vector exports.
+  const runs = new Map<string, Path2D>()
+  const fades = new Map<number, Map<string, Path2D>>()
+  function bucket(color: string, opacity = 1) {
+    let group = runs
+    if (opacity !== 1) {
+      const faded = fades.get(opacity)
+      if (faded) group = faded
+      else fades.set(opacity, (group = new Map()))
+    }
+    let path = group.get(color)
+    if (!path) group.set(color, (path = new Path2D()))
+    return path
+  }
+  const halo = f.overlay.halo && f.curves.length ? new Path2D() : undefined
+  const rims = new Map<number, Path2D>()
+  function add(path: Path2D, points: readonly (readonly [number, number])[]) {
+    path.moveTo(...points[0])
+    for (let j = 1; j < points.length; j++) path.lineTo(...points[j])
+  }
+  for (const line of f.curves) {
+    for (const run of line.runs) {
+      if (!run.opacity) continue
+      add(bucket(run.color, run.opacity), run.points)
+      if (halo) {
+        if (run.opacity === 1) add(halo, run.points)
+        else {
+          let rim = rims.get(run.opacity)
+          if (!rim) rims.set(run.opacity, (rim = new Path2D()))
+          add(rim, run.points)
+        }
+      }
+    }
+    for (const mark of line.marks) {
+      traceGlyph(bucket(mark.color), mark)
+      if (halo) traceGlyph(halo, mark)
+    }
+  }
+  if (halo) {
+    c.strokeStyle = f.overlay.halo!
+    c.lineWidth = lineWidth + f.rimWidth
+    c.stroke(halo)
+    for (const [opacity, rim] of rims) {
+      c.globalAlpha = opacity
+      c.stroke(rim)
+    }
+    c.lineWidth = lineWidth
+  }
+  function drawGroup(group: Map<string, Path2D>, opacity: number) {
+    c!.globalAlpha = opacity
+    for (const [color, path] of group) {
+      c!.strokeStyle = color
+      c!.stroke(path)
+    }
+  }
+  for (const [opacity, group] of fades) drawGroup(group, opacity)
+  drawGroup(runs, 1)
 }

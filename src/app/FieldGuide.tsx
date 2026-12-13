@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Launch } from '../scene/exhibits'
 import { useLanguage } from '../platform/locale'
@@ -211,6 +215,8 @@ function Sample({
         warm.disconnect()
       }
     }, { rootMargin: '0px 0px 90% 0px' })
+    const prepare = () => setNear(true)
+    window.addEventListener('vf-approach', prepare)
     warm.observe(el)
     observer.observe(el)
     document.addEventListener('visibilitychange', update)
@@ -218,6 +224,7 @@ function Sample({
       document.removeEventListener('visibilitychange', update)
       observer.disconnect()
       warm.disconnect()
+      window.removeEventListener('vf-approach', prepare)
     }
   }, [])
   useEffect(() => {
@@ -329,7 +336,7 @@ export function FieldGuide({ launch }: { launch: Launch }) {
                 <button aria-expanded={i === mode} aria-controls={prefix + i} onClick={() => choose(i)}>
                   <span aria-hidden="true">0{i + 1}</span>
                   {label}
-                  <span aria-hidden="true">{i === mode ? '−' : '+'}</span>
+                  <span aria-hidden="true"><Glyph name={i === mode ? 'minus' : 'plus'} /></span>
                 </button>
                 <p hidden={i !== mode} id={prefix + i}>
                   {info}
@@ -345,7 +352,7 @@ export function FieldGuide({ launch }: { launch: Launch }) {
               })
             }
           >
-            {zh ? '在工作台打开旋转场' : 'Open this field'} <span aria-hidden="true">↗</span>
+            {zh ? '在工作台打开旋转场' : 'Open this field'} <Glyph name="out" />
           </button>
         </div>
         <Probe mode={mode} point={point} set={set} />

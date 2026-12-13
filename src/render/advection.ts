@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { colorFraction, domain } from './scales'
 import type { AnimationSettings, Axes, GridAxis, SampleBatch, PlotStyle, ColorDomain } from '../contracts'
 
@@ -43,10 +46,26 @@ export class Tracers {
   private middle = new Float64Array(3)
   private end = new Float64Array(3)
   private limit = Infinity
+  private perspective?: { x: number; y: number; z: number; w: number }
   private colors: ColorDomain
   private colorScale: PlotStyle['colorScale'] = 'linear'
   setPixelScale(pixelsPerWorld: number) {
     this.limit = 3 / pixelsPerWorld
+    this.perspective = undefined
+  }
+  /** Affine eye distance in world coordinates. The near plane of the box
+   * is not a conservative scale for a particle on the far side of it. */
+  setPerspectiveScale(pixelsAtUnitDepth: number, view: ArrayLike<number>, center: number[], span: number) {
+    this.limit = 3 / pixelsAtUnitDepth
+    const x = -view[2] / span, y = -view[6] / span, z = -view[10] / span
+    this.perspective = { x, y, z, w: -view[14] - x * center[0] - y * center[1] - z * center[2] }
+  }
+  private stepLimit(x: number, y: number, z: number) {
+    const p = this.perspective
+    if (!p) return this.limit
+    const depth = p.w + x * p.x + y * p.y + z * p.z
+    // Behind-eye particles must still be able to enter the frustum.
+    return this.limit * (depth < 0.01 ? 1 : depth)
   }
   setColors(colors: ColorDomain, scale: PlotStyle['colorScale']) {
     this.colors = colors
@@ -192,7 +211,7 @@ export class Tracers {
             const m = Math.hypot(v[0], v[1], v[2])
             if (m > 0)
               div +=
-                (sign * v[axis] * Math.min(this.rate(m, options), (4 * this.limit) / (dt * m))) / step[axis]
+                (sign * v[axis] * Math.min(this.rate(m, options), (4 * this.stepLimit(pos[0], pos[1], pos[2])) / (dt * m))) / step[axis]
           }
         }
         pos[axis] = center
@@ -330,7 +349,10 @@ export class Tracers {
       let valid = true
       for (let j = 0; j < 4 && remaining > 1e-8; j++) {
         const rate = this.rate(m, options)
-        let h = Math.min(remaining, this.limit / (rate * m))
+        const limit = this.stepLimit(x, y, z)
+        // Leave headroom for the RK midpoint's small speed increase. Without it,
+        // even circular motion can spuriously halve every limited step.
+        let h = Math.min(remaining, 0.998 * limit / (rate * m))
         let advanced = false
         for (let refine = 0; refine < 4; refine++, h *= 0.5) {
           const half = 0.5 * h * rate
@@ -338,7 +360,7 @@ export class Tracers {
           const mid = Math.hypot(b[0], b[1], b[2])
           if (!aligned(a, m, b, mid)) continue
           const factor = h * this.rate(mid, options)
-          if (factor * mid > this.limit * (1 + 1e-12)) continue
+          if (factor * mid > limit * (1 + 1e-12)) continue
           const tx = x + b[0] * factor,
             ty = y + b[1] * factor,
             tz = z + b[2] * factor

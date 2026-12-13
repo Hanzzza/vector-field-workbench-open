@@ -14,12 +14,23 @@ import type {
 } from '../contracts'
 import { makeLightSampler } from '../field/light-paths'
 import { beginLinePlacement, lineProgress } from '../field/line-refinement'
+import { lineCache } from '../field/line-cache'
 import { sample } from '../field/sample'
 
 import { background } from '../field/background'
 import { pathSampler } from '../field/pathline'
 import { computeLayers } from './analysis-layers'
 const paths = pathSampler()
+const retained = lineCache()
+// Yield to slot messages without paying a clamped nested timeout for
+// every few hundred occupancy checks. Only one continuation can be live.
+const channel = new MessageChannel()
+let continuation: (() => void) | undefined
+channel.port1.onmessage = () => {
+  const fn = continuation
+  continuation = undefined
+  fn?.()
+}
 const lightSampler = makeLightSampler()
 let base: SampleRequest | undefined
 let resident: LoadPlan | undefined
@@ -29,16 +40,16 @@ let work:
       id: number
       placement: Placement
       axes: SampleRequest['axes']
+      cache?: ReturnType<typeof retained>
       ms: number
       ticket: number
       error?: string
     }
   | undefined
-let timer: ReturnType<typeof setTimeout> | undefined
 function handleControl(msg: RefineControl) {
   const task = work
   if (!task || task.id !== msg.id || msg.ticket < task.ticket) return
-  clearTimeout(timer)
+  continuation = undefined
   task.ticket = msg.ticket
   if (msg.control === 'discard') {
     work = undefined
@@ -51,16 +62,18 @@ function handleControl(msg: RefineControl) {
       job = task.placement
     try {
       if (task.error) throw Error(task.error)
-      for (let i = 0; i < 256 && !job.step.done; i++) {
+      for (let i = 0; i < 2048 && !job.step.done; i++) {
         job.step = job.advance()
         if (performance.now() - start >= 6) break
       }
       task.ms += performance.now() - start
       if (!job.step.done) {
-        timer = setTimeout(chunk, 0)
+        continuation = chunk
+        channel.port2.postMessage(0)
         return
       }
       const update: LineGeometryUpdate = job.step.update
+      if ('flow' in update) task.cache?.remember(update.flow)
       const reply: RefinedReply = {
         id: msg.id,
         ticket: msg.ticket,
@@ -94,7 +107,7 @@ self.onmessage = ({ data }: MessageEvent<SampleMessage | RefineControl | LayerRe
     handleControl(data)
     return
   }
-  clearTimeout(timer)
+  continuation = undefined
   work = undefined
   try {
     let request: SampleRequest
@@ -126,7 +139,14 @@ self.onmessage = ({ data }: MessageEvent<SampleMessage | RefineControl | LayerRe
     const start = performance.now()
     const batch = sample(request)
     if (request.flow?.light && request.axes.length === 2) Object.assign(batch, lightSampler(request))
-    const placement = batch.lightPaths ? undefined : beginLinePlacement(request, batch)
+    const cache = retained(request, data.planId)
+    if (cache?.hit) {
+      const flow = cache.hit
+      batch.flow = { ...flow, reused: flow.lines.length }
+      batch.refinement = lineProgress({ flow }, 'refined', performance.now() - start, request.axes)
+    }
+    const placement =
+      batch.lightPaths || cache?.hit ? undefined : beginLinePlacement(request, batch, cache?.previous)
     batch.background = background(request)
     batch.paths = paths(request)
     if (placement) {
@@ -137,7 +157,8 @@ self.onmessage = ({ data }: MessageEvent<SampleMessage | RefineControl | LayerRe
         ms,
         request.axes,
       )
-      if (!placement.step.done) work = { id: data.id, ticket: 0, placement, ms, axes: request.axes }
+      if (!placement.step.done) work = { id: data.id, ticket: 0, placement, ms, axes: request.axes, cache }
+      else if (batch.flow) cache?.remember(batch.flow)
     }
     const reply: WorkerReply = { id: data.id, batch }
     self.postMessage(reply, {

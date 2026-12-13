@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
@@ -64,7 +67,7 @@ test('离线势函数梯度、解析探针、等势线矢量和 4K PNG', async (
   await expect(page.getByTestId('derivatives')).toContainText('散度 div F = 4')
   await expect(page.getByTestId('derivatives')).toContainText('二维旋度 = 0')
   await save(page, info, '01-potential')
-  await openDetails(page, '导出图像')
+
   const svg = await bytes(await download(page, '导出 SVG')),
     png = await bytes(await download(page, '导出 PNG'))
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3840, 2160])
@@ -117,7 +120,7 @@ test('旋转场的模长等高线、常量散度和旋度图例、定义域遮�
   await query(page, 0, 0)
   await expect(page.getByTestId('probe-values')).toContainText('(0, 0)')
   await expect(page.getByTestId('derivatives')).toContainText('不可导')
-  await openDetails(page, '导出图像')
+
   const s = (await bytes(await download(page, '导出 SVG'))).toString()
   const cells = await page.evaluate(
     (s) =>
@@ -140,7 +143,7 @@ test('真实时间轨迹与冻结流线、粒子增删和回放', async ({ page 
   await time(page, 0.5)
   await expect(pos).toContainText('(0.5, 0.125)')
   await time(page, 1.8)
-  await openDetails(page, '导出图像')
+
   const s = await bytes(await download(page, '导出 SVG'))
   expect(s.toString()).toContain('data-kind="pathline"')
   expect(s.toString()).toContain('data-kind="streamline"')
@@ -203,8 +206,8 @@ test('三维势函数、切片密度、冻结流线、已走粒子和投影导�
   await page.getByLabel('粒子起始时刻').fill('0')
   await page.getByRole('button', { name: '从探针发射粒子' }).click()
   await expect(page.getByTestId('particle-position')).toContainText('到达边界')
-  await openDetails(page, '三维图像导出')
-  const file = await bytes(await download(page, '导出投影 SVG'))
+
+  const file = await bytes(await download(page, '导出 SVG'))
   expect(file.toString()).toContain('data-kind="pathline"')
   expect(file.toString()).toContain('data-kind="particle"')
   expect(file.toString()).not.toContain('<image')

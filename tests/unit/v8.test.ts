@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { figure } from '../../src/render/figure'
 import { fieldGeometry } from '../../src/render/field'
 import { domain } from '../../src/render/scales'
@@ -344,7 +347,7 @@ describe('场景 JSON v1–v5', () => {
       expect(extended.settings.sequenceFrames).toBe(60)
       expect(analyze(extended.draft).components).toEqual(analyze(legacy.draft).components)
       expect(extended.settings.style.theme).toBe(legacy.settings.style.theme)
-      for (const frames of [36, 60, 96, 120, 240, 300] as const) {
+      for (const frames of [36, 60, 96, 120, 240, 300, 600] as const) {
         const text = serializeScene({ ...scene, settings: { ...scene.settings, sequenceFrames: frames } })
         const encoded = JSON.parse(text)
         expect(encoded.schemaVersion).toBe(5)

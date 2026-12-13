@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { PlaneAxes, SampleRequest, XY } from '../contracts'
 import { integrate, type VectorAt } from './streamline'
 import { translation } from './translation'
@@ -14,14 +17,17 @@ export function luminousLines(
   stretch = 1,
   evolving = false,
 ) {
-  const [x, y] = visible,
+  const full = !preview && !evolving && stretch === 1 && visible !== axes
+  // The render camera can reach any corner of the overscan window.
+  // Seed that entire rectangle, with spacing measured in the visible one.
+  const [x, y] = full ? axes : visible,
     w = x.max - x.min,
     h = y.max - y.min
-  const size = Math.max(w / stretch, h)
+  const size = Math.max((visible[0].max - visible[0].min) / stretch, visible[1].max - visible[1].min)
   // On deforming fields every time sample needs a fresh integration. Use
   // the same stationary seed lattice during play, scrubbing and pause.
   const pitch = size / (preview ? 157 : evolving ? 200 : 315)
-  const step = size / (preview ? 128 : 210)
+  const step = size / (preview ? 128 : full ? 150 : 210)
   const nx = Math.ceil(w / pitch) + 2,
     ny = Math.ceil(h / pitch) + 2
   const occupied = new Uint8Array(nx * ny)
@@ -30,8 +36,8 @@ export function luminousLines(
   const data: number[] = []
   let count = 0,
     segments = 0
-  const cap = Math.ceil((preview ? 285 : 840) * stretch)
-  const maxSegments = (preview ? 23000 : 122000) * stretch
+  const cap = Math.ceil((preview ? 285 : full ? 1250 : 840) * stretch)
+  const maxSegments = (preview ? 23000 : full ? 198000 : 122000) * stretch
   const range = (i: number) => {
     const a = axes[i]
     const border = size * 0.16
@@ -41,10 +47,15 @@ export function luminousLines(
       count: 3,
     }
   }
-  const region: PlaneAxes = [range(0), range(1)]
+  const region: PlaneAxes = full
+    ? [
+        { ...x, count: 3 },
+        { ...y, count: 3 },
+      ]
+    : [range(0), range(1)]
   // The R2 sequence distributes the earliest seeds over all four quadrants.
   // Keep the same seed stream at every time step and in every colour scheme.
-  for (let i = 1; i <= 8192 && count < cap && segments < maxSegments; i++) {
+  for (let i = 1; i <= (full ? 15000 : 8192) && count < cap && segments < maxSegments; i++) {
     const seed: XY = [x.min + w * ((i * 0.7548776662466927) % 1), y.min + h * ((i * 0.5698402909980532) % 1)]
     const index = cell(...seed)
     if (occupied[index]) continue

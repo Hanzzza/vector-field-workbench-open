@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import type { Shot } from './camera-motion'
 import { screenRatio, softwareGL } from './screen-budget'
 import { ParticleClock } from './particle-clock'
 import * as T from 'three'
@@ -24,7 +28,7 @@ export class VolumeView {
   private readonly material = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
   private readonly rodShape = new T.CylinderGeometry(1, 1, 1, 5, 1, true)
   private readonly headShape = new T.ConeGeometry(1, 1, 6)
-  private readonly zeroShape = new T.OctahedronGeometry(1)
+  private readonly zeroShape = new T.BoxGeometry(2, 2, 2)
   private readonly depth = new DepthMaterial()
   private tails?: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   private readonly particleStyle = particleUniforms()
@@ -49,7 +53,7 @@ export class VolumeView {
   private segments?: T.LineSegments
   private guideVertices = 0
   private readonly software: boolean
-  private movieSize?: {w:number; h:number}
+  private movieSize?: { w: number; h: number }
   private fig?: VolumeFigure
   private contextRecovery: WEBGL_lose_context | null
   private paused = false
@@ -324,27 +328,24 @@ export class VolumeView {
       colors = points.geometry.getAttribute('ink')
     const update = (dt: number) => {
       if (!this.paused && this.fig) {
-        const view = this.camera.matrixWorldInverse.elements,
-          half = this.fig.depth.half
-        const nearest = Math.max(
-          this.camera.near,
-          -view[14] -
-            Math.abs(view[2]) * half[0] -
-            Math.abs(view[6]) * half[1] -
-            Math.abs(view[10]) * half[2],
-        )
-        const tan = Math.tan((38 * Math.PI) / 360)
-        cloud.setPixelScale(
-          this.camera instanceof T.OrthographicCamera
-            ? (this.size.h * this.camera.zoom) / (2 * cube.span)
-            : (this.size.h * Math.hypot(1, tan, tan * this.camera.aspect)) / (2 * tan * nearest * cube.span),
-        )
-        if (config.playing && dt>0) cloud.step(dt, config)
+        const camera = this.camera
+        if (camera instanceof T.OrthographicCamera) {
+          cloud.setPixelScale((this.size.h * camera.zoom) / (2 * cube.span))
+        } else {
+          const tan = Math.tan((camera.fov * Math.PI) / 360)
+          cloud.setPerspectiveScale(
+            (this.size.h * Math.hypot(1, tan, tan * camera.aspect)) / (2 * tan * cube.span),
+            camera.matrixWorldInverse.elements,
+            center,
+            cube.span,
+          )
+        }
+        if (config.playing && dt > 0) cloud.step(dt, config)
         // Keep a fixed vertex budget. The trail slider changes the time span.
         // This keeps its world-space length consistent on 60 and 120 Hz screens.
         const interval = (1000 * (0.13 + 1.12 * config.trail)) / (this.trailFrames - 1)
         if (config.playing) this.trailElapsed += dt * 1000
-        this.particleStyle.trailPhase.value = Math.min(1,this.trailElapsed/interval)
+        this.particleStyle.trailPhase.value = Math.min(1, this.trailElapsed / interval)
         const recordTrail = config.playing && this.trailElapsed >= interval
         if (recordTrail) this.trailElapsed %= interval
         let tailCount = 0
@@ -410,9 +411,9 @@ export class VolumeView {
       }
     }
     if (creating && !config.playing) cloud.step(1 / 60, config)
-    update(creating ? 1/60 : 0)
+    update(creating ? 1 / 60 : 0)
     this.particleClock = new ParticleClock(update, config.playing)
-    if(config.playing) this.particleClock.start()
+    if (config.playing) this.particleClock.start()
   }
   private clearParticles() {
     this.particleClock?.stop()
@@ -447,13 +448,13 @@ export class VolumeView {
   private matrix(camera: T.Camera = this.camera) {
     return new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   }
-  private paint(camera: T.Camera, clean=false) {
+  private paint(camera: T.Camera, clean = false) {
     this.ribbons.prepareDepth(this.renderer, camera)
-    if (clean) this.segments?.geometry.setDrawRange(this.guideVertices,Infinity)
+    if (clean) this.segments?.geometry.setDrawRange(this.guideVertices, Infinity)
     try {
       this.renderer.render(this.scene, camera)
     } finally {
-      if (clean) this.segments?.geometry.setDrawRange(0,Infinity)
+      if (clean) this.segments?.geometry.setDrawRange(0, Infinity)
     }
   }
   private draw() {
@@ -554,12 +555,13 @@ export class VolumeView {
       this.anchors(shape, anchors, roles)
     }
     const zero = fig.marks.filter((m) => !m.invalid)
+    this.canvas.dataset.zeroMarks = String(zero.length)
     this.zeros = this.mesh(this.zeros, this.zeroShape, zero.length)
     const zeroAnchors = new Float32Array(zero.length * 3)
     zero.forEach((g, i) => zeroAnchors.set(g.p, 3 * i))
     this.anchors(this.zeroShape, zeroAnchors, new Float32Array(zero.length).fill(-1))
     pose.quaternion.identity()
-    pose.scale.setScalar(fig.spacing * 0.09)
+    pose.scale.setScalar(Math.min(0.024, fig.spacing * 0.085))
     zero.forEach((g, i) => {
       pose.position.fromArray(g.p)
       pose.updateMatrix()
@@ -586,7 +588,7 @@ export class VolumeView {
     }
     // Keep only the bounding box in a removable prefix. Slice outlines,
     // invalid marks and real trajectories are data even in a clean export.
-    for (const s of fig.strokes) if(s.kind === 'frame') segment(s.a,s.b,s.color)
+    for (const s of fig.strokes) if (s.kind === 'frame') segment(s.a, s.b, s.color)
     this.guideVertices = positions.length / 3
     for (const s of fig.strokes) {
       if (s.kind === 'frame') continue
@@ -610,7 +612,7 @@ export class VolumeView {
     geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     // Axes, frame and slice guides retain a technical hairline.
     const lineMaterial = new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })
-    if((fig.luminous || fig.style.particlesOnly) && fig.style.theme === 'dark') lineMaterial.opacity=.5
+    if ((fig.luminous || fig.style.particlesOnly) && fig.style.theme === 'dark') lineMaterial.opacity = 0.5
     this.segments = new T.LineSegments(geo, lineMaterial)
     this.scene.add(this.segments)
     this.canvas.dataset.arrowCount = String(n)
@@ -666,8 +668,7 @@ export class VolumeView {
   }
   // Capture immutable geometry and camera values together, before live playback
   // replaces this.fig. Keep output dimensions independent of the captured frame.
-  freezeProjection() {
-    const fig = this.fig!
+  freezeProjection(fig = this.fig!) {
     // Match PNG and the saved orbit, even during the 245 ms camera transition.
     const camera = this.camera
     const matrix = this.matrix(camera)
@@ -677,87 +678,130 @@ export class VolumeView {
     return (width: number, height: number) =>
       projectedSvg(fig, matrix, width, height, w / h, position, direction, w)
   }
-  private glowTick=0
-  private glowPhase=0
-  setLight(options?:AnimationSettings){
+  private glowTick = 0
+  private glowPhase = 0
+  setLight(options?: AnimationSettings) {
     cancelAnimationFrame(this.glowTick)
-    const u=this.ribbons.material.uniforms
-    if(!options && !u.pulse.value)return
-    u.pulse.value=options?1:0
-    u.tailWidth.value=.06+.28*(options?.trail??.55)
-    let last=performance.now()
-    const step=(now:number)=>{
-      if(options?.playing)this.glowPhase=(this.glowPhase+Math.max(0,Math.min(.036,(now-last)/1000))*options.speed/4)%1
-      last=now
-      u.clockPhase.value=this.glowPhase
-      if(this.fig && !this.paused) {
-        this.paint(this.display??this.camera)
-        this.canvas.dataset.lightPhase=String(this.glowPhase)
+    const u = this.ribbons.material.uniforms
+    if (!options && !u.pulse.value) return
+    u.pulse.value = options ? 1 : 0
+    u.tailWidth.value = 0.06 + 0.28 * (options?.trail ?? 0.55)
+    let last = performance.now()
+    const step = (now: number) => {
+      if (options?.playing)
+        this.glowPhase =
+          (this.glowPhase + (Math.max(0, Math.min(0.036, (now - last) / 1000)) * options.speed) / 4) % 1
+      last = now
+      u.clockPhase.value = this.glowPhase
+      if (this.fig && !this.paused) {
+        this.paint(this.display ?? this.camera)
+        this.canvas.dataset.lightPhase = String(this.glowPhase)
       }
-      if(options?.playing)this.glowTick=requestAnimationFrame(step)
+      if (options?.playing) this.glowTick = requestAnimationFrame(step)
     }
     step(last)
   }
-  get aspect(){return this.size.w/this.size.h}
-  get lightPhase(){return this.glowPhase}
-  private outputSize(w:number,h:number) {
-    const scale = Math.min(w/this.size.w,h/this.size.h)
-    const pw=Math.max(1,Math.round(this.size.w*scale)),ph=Math.max(1,Math.round(this.size.h*scale))
-    if (Math.max(pw,ph)>this.renderer.capabilities.maxTextureSize) throw Error('导出尺寸超过 GPU 上限')
-    this.particleStyle.pixelRatio.value=scale
-    this.renderer.setDrawingBufferSize(pw,ph,1)
-    if (this.renderer.getContext().drawingBufferWidth!==pw || this.renderer.getContext().drawingBufferHeight!==ph)
+  get aspect() {
+    return this.size.w / this.size.h
+  }
+  get lightPhase() {
+    return this.glowPhase
+  }
+  private outputSize(w: number, h: number) {
+    const scale = Math.min(w / this.size.w, h / this.size.h)
+    const pw = Math.max(1, Math.round(this.size.w * scale)),
+      ph = Math.max(1, Math.round(this.size.h * scale))
+    if (Math.max(pw, ph) > this.renderer.capabilities.maxTextureSize) throw Error('导出尺寸超过 GPU 上限')
+    this.particleStyle.pixelRatio.value = scale
+    this.renderer.setDrawingBufferSize(pw, ph, 1)
+    if (
+      this.renderer.getContext().drawingBufferWidth !== pw ||
+      this.renderer.getContext().drawingBufferHeight !== ph
+    )
       throw Error('导出尺寸超过 GPU 上限')
-    return {pw,ph,scale}
+    return { pw, ph, scale }
   }
   // Allocate once per movie. Keep the camera and CSS layout fixed; retain
   // high-DPI supersampling when the requested output is smaller than the view.
-  beginMovie(w:number,h:number) {
+  beginMovie(w: number, h: number) {
     if (this.paused) throw Error('三维视图尚未就绪')
-    if (w<=this.canvas.width && h<=this.canvas.height) return
-    const restore=()=>{
-      this.movieSize=undefined
-      if(!this.paused) this.resize()
+    if (w <= this.canvas.width && h <= this.canvas.height) return
+    const restore = () => {
+      this.movieSize = undefined
+      if (!this.paused) this.resize()
     }
     try {
-      this.movieSize={w,h}
-      this.outputSize(w,h)
+      this.movieSize = { w, h }
+      this.outputSize(w, h)
       return restore
-    } catch(error) {
+    } catch (error) {
       restore()
       throw error
     }
   }
   /** Capture against the current framebuffer without resizing the interactive renderer. */
-  capture(out:HTMLCanvasElement, phase?:number, yaw=0, clean=false) {
-    if(this.paused||!this.fig)throw Error('三维视图尚未就绪')
-    const u=this.ribbons.material.uniforms
-    const camera=this.camera.clone()
-    if(yaw){
-      camera.position.sub(this.controls.target).applyAxisAngle(new T.Vector3(0,0,1),yaw).add(this.controls.target)
-      camera.up.applyAxisAngle(new T.Vector3(0,0,1),yaw)
-      camera.lookAt(this.controls.target)
+  capture(out: HTMLCanvasElement, phase?: number, shot?: Shot, clean = false) {
+    if (this.paused || !this.fig) throw Error('三维视图尚未就绪')
+    const u = this.ribbons.material.uniforms
+    const camera = this.camera.clone()
+    if (shot) {
+      // Compose rotations on the workbench basis. This also works directly
+      // above a pole without a singular lookAt or an arbitrary roll flip.
+      const rad = Math.PI / 180
+      camera.rotateOnWorldAxis(new T.Vector3(0, 0, 1), shot.yaw * rad)
+      camera.rotateX(-shot.pitch * rad)
+      const target = this.controls.target
+      const eye = camera.position.distanceTo(target)
+      const ortho = camera instanceof T.OrthographicCamera
+      const zoom = shot.zoom
+      if (ortho) {
+        camera.zoom *= zoom
+        camera.updateProjectionMatrix()
+      }
+      const distance = ortho ? eye : Math.max(0.03, eye / zoom)
+      const frame = ortho
+        ? (camera.top - camera.bottom) / camera.zoom
+        : 2 * distance * Math.tan((camera.fov * rad) / 2)
+      camera.position
+        .set(shot.x * frame, shot.y * frame, distance)
+        .applyQuaternion(camera.quaternion)
+        .add(target)
+      camera.updateMatrixWorld()
     }
-    const c=out.getContext('2d')!,{w,h}=this.size
-    const fit=Math.min(out.width/w,out.height/h)
-    c.fillStyle=this.fig.theme.background
-    c.fillRect(0,0,out.width,out.height)
+    const c = out.getContext('2d')!,
+      { w, h } = this.size
+    const fit = Math.min(out.width / w, out.height / h)
+    c.fillStyle = this.fig.theme.background
+    c.fillRect(0, 0, out.width, out.height)
     c.save()
-    try{
-      if(phase!==undefined)u.clockPhase.value=phase
-      this.paint(camera,clean)
-      c.imageSmoothingQuality='high'
-      c.translate((out.width-w*fit)/2,(out.height-h*fit)/2)
-      c.scale(fit,fit)
-      c.drawImage(this.canvas,0,0,w,h)
-      if(!clean)drawOverlay(c,this.fig,this.matrix(camera),w,h)
+    try {
+      if (phase !== undefined) u.clockPhase.value = phase
+      this.paint(camera, clean)
+      c.imageSmoothingQuality = 'high'
+      c.translate((out.width - w * fit) / 2, (out.height - h * fit) / 2)
+      c.scale(fit, fit)
+      c.drawImage(this.canvas, 0, 0, w, h)
+      if (!clean) drawOverlay(c, this.fig, this.matrix(camera), w, h)
     } finally {
       c.restore()
-      u.clockPhase.value=this.glowPhase
-      if(clean || yaw || phase!==undefined)this.paint(this.display??this.camera)
+      u.clockPhase.value = this.glowPhase
+      if (clean || shot || phase !== undefined) this.paint(this.display ?? this.camera)
     }
   }
-  png(w: number, h: number, clean=false) {
+  // Print geometry lives only for the synchronous render. Even a failed
+  // readback restores the live mesh, camera, lighting and sample revision.
+  withPrint<T>(figure: VolumeFigure, render: () => T): T {
+    const prior = this.fig,
+      revision = this.revision
+    if (!prior || this.paused) throw Error('三维视图尚未就绪')
+    try {
+      this.update(figure, revision)
+      return render()
+    } finally {
+      this.update(prior, revision)
+    }
+  }
+  png(w: number, h: number, clean = false) {
     if (this.paused) throw Error('请等待 WebGL 恢复，或使用二维切片。')
     const output = document.createElement('canvas')
     output.width = w
@@ -768,8 +812,8 @@ export class VolumeView {
     c.fillStyle = this.fig!.theme.background
     c.fillRect(0, 0, w, h)
     try {
-      const {pw,ph} = this.outputSize(w,h)
-      this.paint(this.camera,clean)
+      const { pw, ph } = this.outputSize(w, h)
+      this.paint(this.camera, clean)
       c.translate((w - pw) / 2, (h - ph) / 2)
       c.drawImage(this.canvas, 0, 0)
       c.scale(scale, scale)

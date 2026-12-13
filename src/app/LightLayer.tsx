@@ -1,8 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { ui } from '../platform/messages'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { AnimationSettings } from '../contracts'
 import type { Figure } from '../render/figure'
-import type { LightScene } from '../render/light'
+import { sourceClip, type LightScene } from '../render/light'
+import { betweenViews, easeLayer } from '../render/reproject'
+
+interface Transition {
+  image: HTMLCanvasElement
+  fig: Figure
+  start: number
+  camera: boolean
+}
 
 export function LightLayer({
   scene,
@@ -14,6 +25,9 @@ export function LightLayer({
   canvas,
   dpr,
   phase,
+  fieldKey,
+  source,
+  region,
 }: {
   scene: LightScene
   time?: number
@@ -24,63 +38,74 @@ export function LightLayer({
   canvas: RefObject<HTMLCanvasElement | null>
   dpr: number
   phase: RefObject<number>
+  source: Figure
+  region: Figure['clip']
+  fieldKey: string
 }) {
   const buffer = useRef<HTMLCanvasElement | null>(null)
   const lastTick = useRef(0)
-  const lastTime = useRef(time)
-  const oldFrame = useRef<HTMLCanvasElement | null>(null)
-  const blendSince = useRef(0)
+  const previous = useRef<{ time?: number; fieldKey: string; fig: Figure; scene: LightScene } | null>(null)
+  const blend = useRef<Transition | null>(null)
   const w = Math.round(fig.w * dpr),
     h = Math.round(fig.h * dpr)
-  const left = Math.ceil(Math.max(0, scene.sweep) * dpr)
+  const left = region.x - Math.max(0, scene.sweep),
+    top = region.y
+  const width = Math.max(1, region.width + Math.abs(scene.sweep)),
+    height = Math.max(1, region.height)
+  // Rasterize the full sheet once. Drawing the visible crop is independent
+  // of path count and leaves real data just beyond all four plot edges.
+  const ratio = Math.min(dpr, Math.sqrt(5_000_000 / (width * height)), 8192 / Math.max(width, height))
   useLayoutEffect(() => {
     const base = (buffer.current ??= document.createElement('canvas'))
-    // Rasterize the full sweep once, even when many time samples arrive.
     const c = base.getContext('2d')!
-    const width = w + Math.ceil(Math.abs(scene.sweep) * dpr)
-    if (base.width !== width || base.height !== h) {
-      base.width = width
-      base.height = h
+    if (base.width !== Math.ceil(width * ratio) || base.height !== Math.ceil(height * ratio)) {
+      base.width = Math.ceil(width * ratio)
+      base.height = Math.ceil(height * ratio)
     } else {
       c.resetTransform()
-      c.clearRect(0, 0, width, h)
+      c.clearRect(0, 0, base.width, base.height)
     }
-    c.setTransform(dpr, 0, 0, dpr, left, 0)
+    c.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio)
     scene.background(c, playing && !scene.sweep)
-  }, [scene, dpr, left, w, h, playing])
+  }, [scene, ratio, left, top, width, height, playing])
+
+  const pose = betweenViews(source, fig)
+  const crop = sourceClip(fig.clip, pose)
   useLayoutEffect(() => {
     const target = canvas.current!,
       c = target.getContext('2d')!,
       base = buffer.current!,
       r = fig.clip
     let handle = 0
-    const delta = time !== undefined && lastTime.current !== undefined ? time - lastTime.current : 0
-    lastTime.current = time
+    const old = previous.current
+    previous.current = { time, fig, scene, fieldKey }
+    const delta = time !== undefined && old?.time !== undefined ? time - old.time : 0
+    const change =
+      old &&
+      old.scene !== scene &&
+      old.fieldKey === fieldKey &&
+      old.fig.style.theme === fig.style.theme &&
+      old.fig.scalar?.grid.heat === fig.scalar?.grid.heat
+    const evolving = playing && delta && ((!scene.sweep && Math.abs(delta) < 0.5) || delta < -0.5)
     if (target.width !== w || target.height !== h) {
       target.width = w
       target.height = h
-      blendSince.current = 0
-    } else if (playing && delta && ((!scene.sweep && Math.abs(delta) < 0.5) || delta < -0.5)) {
-      // An evolving field can change topology. Blend only consecutive
-      // snapshots and the wraparound, never a camera or formula change.
-      const old = (oldFrame.current ??= document.createElement('canvas'))
-      if (old.width !== w || old.height !== h) {
-        old.width = w
-        old.height = h
+      blend.current = null
+    } else if (old && (change || evolving) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // Only the last painted frame is needed, even on a second interruption.
+      const image = blend.current?.image ?? document.createElement('canvas')
+      if (image.width !== w || image.height !== h) {
+        image.width = w
+        image.height = h
       }
-      const copy = old.getContext('2d')!
+      const copy = image.getContext('2d')!
       copy.clearRect(0, 0, w, h)
       copy.drawImage(target, 0, 0)
-      blendSince.current = performance.now()
-    } else if (!delta) blendSince.current = 0
-    if (!playing && oldFrame.current) {
-      oldFrame.current.width = 1
-      oldFrame.current = null
-      blendSince.current = 0
+      blend.current = { image, fig: old.fig, start: performance.now(), camera: !!change }
+    } else if (old?.fieldKey !== fieldKey || old?.scene !== scene || (!playing && !blend.current?.camera)) {
+      blend.current = null
     }
     function draw(now: number) {
-      // A worker reply and the previous RAF may land in the same paint.
-      // Advance once and avoid a large jump when a tab becomes visible.
       const dt = Math.max(0, now - (lastTick.current || now))
       if (options.playing) phase.current = (phase.current + (Math.min(36, dt) * options.speed) / 4000) % 1
       lastTick.current = options.playing ? Math.max(now, lastTick.current) : 0
@@ -90,30 +115,48 @@ export function LightLayer({
       c.beginPath()
       c.rect(r.x, r.y, r.width, r.height)
       c.clip()
-      c.translate(dx, 0)
-      c.drawImage(base, -left / dpr, 0, base.width / dpr, h / dpr)
-      scene.sparks(c, phase.current, options.trail, dx)
+      c.translate(pose.x + dx * pose.k, pose.y)
+      c.scale(pose.k, pose.k)
+      c.drawImage(base, left, top, base.width / ratio, base.height / ratio)
+      scene.sparks(c, phase.current, options.trail, dx, crop)
       c.restore()
-      // Give the new frame nonzero weight even on devices where successive
-      // samples arrive without an intervening animation frame.
-      const fade = blendSince.current ? Math.min(1, 0.35 + Math.max(0, now - blendSince.current) / 85) : 1
-      if (fade < 1 && oldFrame.current) {
-        c.save()
-        c.globalCompositeOperation = 'destination-in'
-        c.globalAlpha = fade
-        c.fillRect(0, 0, w, h)
-        c.globalCompositeOperation = 'lighter'
-        c.globalAlpha = 1 - fade
-        c.drawImage(oldFrame.current, 0, 0)
-        c.restore()
+      const transition = blend.current
+      if (transition) {
+        const elapsed = Math.max(0, now - transition.start)
+        const alpha = transition.camera
+          ? 0.12 + 0.88 * easeLayer(elapsed / 175)
+          : Math.min(1, 0.35 + elapsed / 85)
+        if (alpha < 1) {
+          const prior = betweenViews(transition.fig, fig)
+          c.save()
+          c.beginPath()
+          c.rect(r.x * dpr, r.y * dpr, r.width * dpr, r.height * dpr)
+          c.clip()
+          c.globalCompositeOperation = 'destination-in'
+          c.globalAlpha = alpha
+          c.fillRect(0, 0, w, h)
+          c.globalCompositeOperation = 'lighter'
+          c.globalAlpha = 1 - alpha
+          c.drawImage(transition.image, prior.x * dpr, prior.y * dpr, w * prior.k, h * prior.k)
+          c.restore()
+        } else {
+          transition.image.width = 1
+          blend.current = null
+        }
       }
       target.dataset.phase = String(phase.current)
-      if ((options.playing && (scene.count || scene.sweep)) || fade < 1) handle = requestAnimationFrame(draw)
+      if ((options.playing && (scene.count || scene.sweep)) || blend.current)
+        handle = requestAnimationFrame(draw)
     }
     draw(performance.now())
     return () => cancelAnimationFrame(handle)
-  }, [options, scene, fig, dpr, phase, canvas, time, w, h, left, dx, playing])
+  }, [options, scene, fig, dpr, phase, canvas, time, w, h, left, top, ratio, dx, playing, fieldKey, source])
   return (
-    <canvas className="tracer-layer" ref={canvas} aria-label={ui('二维场线光迹')} data-rays={scene.countAt(dx)} />
+    <canvas
+      className="tracer-layer"
+      ref={canvas}
+      aria-label={ui('二维场线光迹')}
+      data-rays={scene.countAt(dx, crop)}
+    />
   )
 }

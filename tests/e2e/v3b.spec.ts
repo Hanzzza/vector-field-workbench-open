@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
@@ -78,7 +81,7 @@ test('首屏布局、折叠、双维主切换、极坐标升维与暗夜粒子',
   await expect(canvas).toHaveAttribute('data-drawn-revision', before!)
   await expect.poll(() => tracer.evaluate((e) => Number(e.dataset.frame))).toBeGreaterThan(65)
   await shot(page, info, '02-dark-particles')
-  await openDetails(page, '导出图像')
+
   const svg = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(svg).toContain('#0b1016')
   const png = await bytes(await download(page, '导出 PNG'))

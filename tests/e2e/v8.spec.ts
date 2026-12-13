@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -651,13 +654,13 @@ test('暗色热图和流线、方向缩略图和独立矢量导出', async ({ pa
   for (const dim of [2, 3]) {
     if (dim === 2) {
       await p.mouse.click(1000, 301)
-      await openDetails(p, '导出图像')
+
     } else {
       await preset(p, '三维电偶极子')
       await ready(p)
-      await openDetails(p, '三维图像导出')
+
     }
-    const svg = (await bytes(await download(p, dim === 2 ? '导出 SVG' : '导出投影 SVG'))).toString()
+    const svg = (await bytes(await download(p, '导出 SVG'))).toString()
     expect(svg).not.toMatch(/<image\b|data:image|foreignObject|probe-vector|probe-arrow/i)
     expect(svg).toContain('<svg')
     const elements = await p.evaluate((text) => {
@@ -678,30 +681,30 @@ test('v5 记住时序分辨率，场景导入、撤销与错误文件无副作�
   await preset(p, '呼吸源汇')
   await p.getByRole('radio', { name: '变密度', exact: true }).check()
   await ready(p)
-  const choices = combo(p, '预计算帧数')
-  await expect(choices).toHaveAttribute('data-value', '240')
+  const choices = combo(p, '播放帧率')
+  await expect(choices).toHaveAttribute('data-value', '24')
   await idle(p)
   const before = await sent(p)
-  await choose(choices, '36')
+  await choose(choices, '12')
   await idle(p)
   expect(await sent(p)).toBe(before)
   await openDetails(p, '场景文件与 LaTeX')
   const text = (await bytes(await download(p, '导出 JSON'))).toString()
   const raw = JSON.parse(text)
   expect(raw.schemaVersion).toBe(5)
-  expect(raw.time.frames).toBe(36)
+  expect(raw.time.frames).toBe(120)
   expect(raw).not.toHaveProperty('cache')
   await preset(p, '三维螺旋场')
   await importText(p, text)
-  await expect(choices).toHaveAttribute('data-value', '36')
+  await expect(choices).toHaveAttribute('data-value', '12')
   await button(p, '播放').click()
-  await expect(button(p, '清除帧缓存')).toContainText('已缓存 36 帧')
+  await expect(button(p, '清除帧缓存')).toContainText('已缓存 120 帧')
   await button(p, '暂停').click()
   const plan = await p.locator('.samples').getAttribute('data-plan-id')
   const requests = await sent(p)
   await importText(p, JSON.stringify({ ...raw, time: { ...raw.time, frames: 99999 } }))
   await expect(p.locator('.scene-actions')).toContainText('time.frames')
-  await expect(button(p, '清除帧缓存')).toContainText('已缓存 36 帧')
+  await expect(button(p, '清除帧缓存')).toContainText('已缓存 120 帧')
   await expect(p.locator('.samples')).toHaveAttribute('data-plan-id', plan!)
   expect(await sent(p)).toBe(requests)
   await log(i, 'v5-import', {
@@ -713,7 +716,7 @@ test('v5 记住时序分辨率，场景导入、撤销与错误文件无副作�
   await button(p, '撤销').click()
   await expect(button(p, '3D 空间')).toHaveAttribute('aria-pressed', 'true')
   await button(p, '重做').click()
-  await expect(choices).toHaveAttribute('data-value', '36')
+  await expect(choices).toHaveAttribute('data-value', '12')
 })
 
 test('极小量、三位指数与负号保留五位有效数字，不挤占相邻读数', async ({ page: p }, i) => {

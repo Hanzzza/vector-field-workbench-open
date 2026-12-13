@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { maxLightTrails, maxVolumeLines } from '../contracts'
 import type { GridAxis, FieldDocument, Source } from '../contracts'
 import type {
@@ -142,7 +145,9 @@ function readVolume(raw: unknown, light: boolean): VolumeSettings {
     return { point: triple(s.point, path + '.point'), time: number(s.time, path + '.time', 0, 10) }
   })
   const globalLines =
-    v.globalLines === undefined ? undefined : number(v.globalLines, 'volume.globalLines', 0, light ? maxLightTrails : maxVolumeLines)
+    v.globalLines === undefined
+      ? undefined
+      : number(v.globalLines, 'volume.globalLines', 0, light ? maxLightTrails : maxVolumeLines)
   if (v.densityEnabled === true && (!v.density || globalLines))
     invalid('volume.densityEnabled', '变密度箭头需要独立参数，且不能同时使用全局流线主模式')
   if (globalLines !== undefined && !Number.isInteger(globalLines)) invalid('volume.globalLines', '需要整数')
@@ -259,6 +264,25 @@ function readFlow(raw: unknown): SceneSettings['flow'] {
     lineMax: n('lineMax', lineMin, 96),
   }
 }
+function readMeasure(raw: unknown): NonNullable<SceneSettings['measure']> {
+  const s = object(raw, 'measure')
+  function pair(v: unknown, name: string): [number, number] {
+    if (!Array.isArray(v) || v.length !== 2) invalid('measure.' + name, '需要二维坐标')
+    return [number(v[0], 'measure.' + name), number(v[1], 'measure.' + name)]
+  }
+  if (typeof s.x !== 'string' || typeof s.y !== 'string' || Math.max(s.x.length, s.y.length) > 384)
+    invalid('measure', '源码无效或超长')
+  return {
+    kind: choice(s.kind, 'measure.kind', ['circle', 'box', 'segment', 'custom']),
+    a: pair(s.a, 'a'),
+    b: pair(s.b, 'b'),
+    x: s.x,
+    y: s.y,
+    start: number(s.start, 'measure.start'),
+    end: number(s.end, 'measure.end'),
+    reverse: bool(s.reverse, 'measure.reverse'),
+  }
+}
 function readAnalysis(v: unknown): SceneSettings['analysis'] {
   const s = object(v, 'analysis'),
     level = number(s.levels, 'analysis.levels', 1, 24)
@@ -336,6 +360,8 @@ export function serializeScene({ draft, settings: s }: Scene): string {
       schemaVersion: v5 ? 5 : usesAnalysis ? 4 : spatial ? 3 : 2,
       ...(usesAnalysis ? { analysis: s.analysis } : {}),
       ...(spatial || usesAnalysis ? { volume: s.volume, orbit: s.orbit } : {}),
+      ...(s.measure ? { measure: s.measure } : {}),
+      ...(s.equilibria ? { equilibria: true } : {}),
       viewportMode: s.viewportMode,
       animation: s.animation,
       flow: s.flow,
@@ -457,7 +483,15 @@ export function parseScene(text: string, memory: Record<string, string> = {}): S
   }
   const t = object(s.time, 'time')
   const frames = v5 && t.frames !== undefined ? t.frames : 60
-  if (frames !== 36 && frames !== 60 && frames !== 96 && frames !== 120 && frames !== 240 && frames !== 300)
+  if (
+    frames !== 36 &&
+    frames !== 60 &&
+    frames !== 96 &&
+    frames !== 120 &&
+    frames !== 240 &&
+    frames !== 300 &&
+    frames !== 600
+  )
     invalid('time.frames', '预计算帧数无效')
   const min = number(t.min, 'time.min', 0, 10),
     max = number(t.max, 'time.max', 0, 10)
@@ -490,6 +524,8 @@ export function parseScene(text: string, memory: Record<string, string> = {}): S
       ...(min === 0 && max === 10 ? {} : { timeWindow: [min, max] as const }),
       axes,
       analysis: settings,
+      ...(s.measure === undefined ? {} : { measure: readMeasure(s.measure) }),
+      ...(s.equilibria === undefined ? {} : { equilibria: bool(s.equilibria, 'equilibria') }),
       volume,
       orbit: spatial ? readOrbit(s.orbit) : defaultOrbit(),
       camera: readCamera(s.camera, axes),

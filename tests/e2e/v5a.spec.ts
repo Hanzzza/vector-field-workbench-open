@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { openStudio } from '../fixtures/mvpb-browser'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -104,9 +108,9 @@ test('景深滑块和正交视角均无采样；剖切、切片与相机可往�
   )
   await capture(page, info, '02-3d-ortho-rgb-axes')
   await page.getByRole('button', { name: 'XY', exact: true }).click()
-  await openDetails(page, '三维图像导出')
-  await page.getByRole('button', { name: '预览投影线图' }).click()
-  const svg = (await bytes(await download(page, '导出投影 SVG'))).toString()
+
+  await openStudio(page, 'SVG')
+  const svg = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(svg).not.toMatch(/<image|data:image/i)
   const opacity = await page.evaluate((text) => {
     const svg = new DOMParser().parseFromString(text, 'image/svg+xml')
@@ -117,7 +121,7 @@ test('景深滑块和正交视角均无采样；剖切、切片与相机可往�
   expect(Number(opacity[0])).toBeCloseTo(0.41, 5)
   expect(Number(opacity[1])).toBeCloseTo(0.82, 5)
   expect(opacity[2]).toBeNull()
-  const png = await bytes(await download(page, '导出 3D PNG'))
+  const png = await bytes(await download(page, '导出 PNG'))
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3840, 2160])
   for (const color of ['#aa3332', '#187446', '#16659a']) expect(svg).toContain('fill="' + color + '"')
   const glBox = (await gl.boundingBox())!
@@ -128,7 +132,7 @@ test('景深滑块和正交视角均无采样；剖切、切片与相机可往�
   await page.mouse.move(cx + 56, cy + 29, { steps: 5 })
   await page.mouse.up()
   const axisProjection = async () => {
-    const data = (await bytes(await download(page, '导出投影 SVG'))).toString()
+    const data = (await bytes(await download(page, '导出 SVG'))).toString()
     return page.evaluate(
       (xml) =>
         Array.from(
@@ -149,7 +153,7 @@ test('景深滑块和正交视角均无采样；剖切、切片与相机可往�
   await preset(page, '旋转场')
   await importText(page, scene)
   await expect(page.getByLabel('前景透视')).toHaveValue('0.9')
-  await openDetails(page, '三维图像导出')
+
   const restored = await axisProjection()
   expect(restored).toHaveLength(12)
   restored.forEach((p, i) => expect(p).toBeCloseTo(rotated[i], 5))
@@ -237,7 +241,7 @@ test('标量解析求值、独立细网格、等势线和纯矢量导出', async
   await page.mouse.dblclick(stats[0], stats[1])
   await page.mouse.move(0, 0)
   await capture(page, info, '04-2d-highres-heatmap')
-  await openDetails(page, '导出图像')
+
   const svg = await bytes(await download(page, '导出 SVG'))
   expect(svg.toString()).not.toMatch(/<image|data:image|foreignObject/i)
   expect((svg.toString().match(/data-kind="contour"/g) ?? []).length).toBeGreaterThan(250)

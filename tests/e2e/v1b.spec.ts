@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { openStudio } from '../fixtures/mvpb-browser'
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
@@ -129,11 +133,11 @@ test('从格点拾取放种，4K PNG 与当前旋转相机技术线图的独立�
   expect(Math.hypot(...saved.orbit.eye.map((v:number,i:number)=>v-initial.orbit.eye[i]))).toBeGreaterThan(0.05)
   await page.getByRole('button', { name: '在探针处放种' }).click()
   await expect(gl(page)).toHaveAttribute('data-lines', /^[1-9]/)
-  await openDetails(page, '三维图像导出')
-  await page.getByRole('button', { name: '预览投影线图' }).click()
-  await expect(page.getByAltText('当前相机投影预览')).toBeVisible()
-  const svg = await bytes(await download(page, '导出投影 SVG')),
-    png = await bytes(await download(page, '导出 3D PNG'))
+
+  await openStudio(page, 'SVG')
+  await expect(page.getByAltText('SVG 实际导出效果')).toBeVisible()
+  const svg = await bytes(await download(page, '导出 SVG')),
+    png = await bytes(await download(page, '导出 PNG'))
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3840, 2160])
   expect(png.byteLength).toBeGreaterThan(100000)
   expect(svg.toString()).not.toMatch(/<image|data:image|foreignObject/i)

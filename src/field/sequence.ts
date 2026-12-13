@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { periodicCells } from './periodic-cells'
 import { globalStreamlines } from './streamline3'
 import { referenceUnit } from './density'
 import type { XY, XYZ, PlaneAxes, SequenceSpec, SequenceScale, SampleRequest } from '../contracts'
@@ -59,9 +63,13 @@ export function sequenceScale(
     env.time = frameTime(spec.interval, 7, k)
     run.setEnvironment(env)
     evaluator?.setEnvironment(env)
+    // The viewport-wide reference lattice can hit a stagnation point on
+    // every row when a harmonic period divides its pitch exactly.
+    const motif = periodicCells({ ...req, environment: env })
     for (let j = 0; j < cells; j++) {
-      const x = xs[j % n],
-        y = ys[Math.floor(j / n) % n],
+      const ix = j % n, iy = Math.floor(j / n) % n
+      const x = motif ? motif.x + (2 * motif.w * ix) / (n - 1) : xs[ix],
+        y = motif ? motif.y + (2 * motif.h * iy) / (n - 1) : ys[iy],
         z = zs ? zs[Math.floor(j / (n * n))] : 0
       if (!run(x, y, z, out)) continue
       const m = Math.hypot(out[0], out[1], out[2])
@@ -108,7 +116,7 @@ export function sequenceScale(
     scale: SequenceScale = { M, colors }
   env.time = spec.interval[0]
   run.setEnvironment(env)
-  if (spec.mode === 'densityB' && req.axes.length === 2 && req.flow) {
+  if (spec.mode === 'densityB' && req.axes.length === 2 && req.flow && !periodicCells(req)) {
     const focus = req.visibleAxes ?? req.axes,
       speed = translation(req)
     const width = focus[0].max - focus[0].min,

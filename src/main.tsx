@@ -15,6 +15,7 @@ import './instrument.css'
 import './studio.css'
 import './app/site.css'
 import './app/exploration.css'
+import './app/precision.css'
 import './editor/equations.css'
 
 type Recovery = ReturnType<typeof takeRecovery>

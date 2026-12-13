@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -30,7 +33,7 @@ export async function extract(version) {
       const path = join(rel.parentPath, rel.name),
         url = path.slice(root.length)
       const bytes = await readFile(path)
-      if (version === '0.8.2') assert.ok(bytes.equals(await readFile('dist' + url)), url)
+      if (version === '0.9.0') assert.ok(bytes.equals(await readFile('dist' + url)), url)
       files.set(url, { bytes, type: types[rel.name.split('.').pop()] ?? 'text/plain' })
     }
     console.log(JSON.stringify({ version, sha, files: files.size }))

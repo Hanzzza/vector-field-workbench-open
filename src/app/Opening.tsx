@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { Glyph } from '../editor/Glyph'
 import { legalURL } from '../platform/distribution'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { createFilm, dipoleEye, introSeconds } from '../render/field-film'
@@ -7,8 +11,11 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { FieldGuide } from './FieldGuide'
 import type { Launch } from '../scene/exhibits'
 
-const brandIcon = typeof document === 'undefined' ? '' :
-  document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]')?.href ?? './favicon.svg'
+const brandIcon =
+  typeof document === 'undefined'
+    ? ''
+    : (document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]')?.href ??
+      './favicon.svg')
 
 export function Arrow({ diagonal = false }: { diagonal?: boolean }) {
   return (
@@ -182,7 +189,10 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
     reduced.addEventListener('change', motionPreference)
     document.addEventListener('visibilitychange', visibility)
     refresh.current = request
-    frame = requestAnimationFrame(() => { frame = 0; request() })
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      request()
+    })
     return () => {
       cancelAnimationFrame(frame)
       silence.current?.()
@@ -328,7 +338,7 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
             <Arrow />
           </button>
           <a href="#guide">
-            {zh ? '先试一试' : 'Try a field'} <span aria-hidden="true">↓</span>
+            {zh ? '先试一试' : 'Try a field'} <Glyph name="down" size={16} />
           </a>
         </div>
       </div>
@@ -344,6 +354,23 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
           {zh ? '拖动旋转 · 双击复位' : 'Drag to orbit · Double-click to reset'}
         </span>
       </div>
+      {!intro && (
+        <a className="film-scroll" href="#guide">
+          <span>{zh ? '向下探索' : 'Scroll to explore'}</span>
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="18"
+            viewBox="0 0 20 18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+          >
+            <path d="m2 2 8 6 8-6" />
+            <path d="m2 9 8 6 8-6" />
+          </svg>
+        </a>
+      )}
       <div className="film-track">
         {intro ? (
           <>
@@ -412,8 +439,60 @@ export function Opening({
   skipIntro: boolean
 }) {
   const zh = useLanguage() === 'zh'
+  // Preserve deep links and Back. Only plain clicks inside this document
+  // are animated. A gesture or navigation to the workbench cancels the flight.
+  const scrollFrame = useRef(0)
+  useEffect(() => {
+    function stop() {
+      cancelAnimationFrame(scrollFrame.current)
+    }
+    const events = ['wheel', 'touchstart', 'keydown', 'popstate', 'pointerdown'] as const
+    events.forEach((name) => window.addEventListener(name, stop, { passive: true }))
+    return () => {
+      stop()
+      events.forEach((name) => window.removeEventListener(name, stop))
+    }
+  }, [])
+  function navigate(event: import('react').MouseEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.button !== 0
+    )
+      return
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]')
+    if (!link) return
+    const dest = document.getElementById(link.hash.slice(1))
+    if (!dest) return
+    event.preventDefault()
+    cancelAnimationFrame(scrollFrame.current)
+    if (link.hash === '#guide' || link.hash === '#examples') window.dispatchEvent(new Event('vf-approach'))
+    if (location.hash !== link.hash) window.history.pushState(null, '', link.hash)
+    const from = window.scrollY
+    const delta = Math.min(
+      dest.getBoundingClientRect().top,
+      document.documentElement.scrollHeight - innerHeight - from,
+    )
+    const ms = matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : Math.min(850, 320 + Math.abs(delta) * 0.21)
+    const start = performance.now()
+    function step(now: number) {
+      const u = ms ? Math.min(1, Math.max(0, (now - start) / ms)) : 1
+      window.scrollTo({ top: from + delta * (u * u * (3 - 2 * u)), behavior: 'instant' })
+      if (u < 1) scrollFrame.current = requestAnimationFrame(step)
+      else {
+        dest!.tabIndex = -1
+        dest!.focus({ preventScroll: true })
+      }
+    }
+    step(start)
+  }
   return (
-    <div className="opening" id="home" role="main">
+    <div className="opening" id="home" role="main" onClick={navigate}>
       <header className="opening-head">
         <a href="#home" className="opening-brand">
           <img width="38" height="38" src={brandIcon} alt="" />
@@ -441,7 +520,9 @@ export function Opening({
         <a className="source-link" href={legalURL} target="_blank" rel="noopener noreferrer">
           {zh ? '源码与许可' : 'Source & license'}
         </a>
-        <a href="#home">{zh ? '回到顶部' : 'Back to top'} ↑</a>
+        <a href="#home">
+          {zh ? '回到顶部' : 'Back to top'} <Glyph name="up" size={15} />
+        </a>
       </footer>
     </div>
   )

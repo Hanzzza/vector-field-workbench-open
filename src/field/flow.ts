@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { FlowConfig, FlowGeometry, PlaneAxes, SampleRequest, XY } from '../contracts'
+import { periodicCells, periodicLines, type PeriodicCells } from './periodic-cells'
 import { exactVelocity } from './velocity'
 import { estimateM, legendSamples, referenceUnit, sampleArrows, spacing } from './density'
 import { sampleLines } from './line-density'
@@ -33,7 +37,16 @@ export function flowGeometry(
       return v
     }
   }
-  return planeFlow(axes, c, evaluator, req.environment?.time ?? 0, req.frozenM, req.visibleAxes, place)
+  return planeFlow(
+    axes,
+    c,
+    evaluator,
+    req.environment?.time ?? 0,
+    req.frozenM,
+    req.visibleAxes,
+    place,
+    periodicCells(req),
+  )
 }
 export function planeFlow(
   axes: PlaneAxes,
@@ -43,6 +56,7 @@ export function planeFlow(
   frozenM?: number | null,
   visibleAxes?: PlaneAxes,
   place = sampleLines,
+  periodic?: PeriodicCells,
 ) {
   if (c.mode === 'densityA' && c.densityFactor && c.densityFactor !== 1) {
     const scale = 1 / Math.sqrt(c.densityFactor)
@@ -70,13 +84,21 @@ export function planeFlow(
   }
   base.times = [time]
   const at = evaluator(base.times[0])
-  const M = estimateM(visibleAxes ?? axes, at, c.lockedM ?? frozenM ?? null)
+  // A grid with an integer number of periods between samples can alias a vector field to zero.
+  const reference: PlaneAxes = periodic
+    ? [
+        { min: periodic.x, max: periodic.x + periodic.w, count: 33 },
+        { min: periodic.y, max: periodic.y + periodic.h, count: 33 },
+      ]
+    : (visibleAxes ?? axes)
+  const M = estimateM(reference, at, c.lockedM ?? frozenM ?? null)
   if (M === null) return base
   base.M = M
   if (c.mode === 'densityA') base.legendSamples = legendSamples(c)
   base.legendSpacing = [0.05, 0.5, 1].map((u) => spacing(M * u, M, c))
+  const sheet = periodic && periodicLines(axes, at, c, M, periodic)
   return {
     ...base,
-    ...(c.mode === 'densityA' ? sampleArrows(axes, at, c, M) : place(axes, at, c, M)),
+    ...(sheet ?? (c.mode === 'densityA' ? sampleArrows(axes, at, c, M) : place(axes, at, c, M, visibleAxes))),
   }
 }

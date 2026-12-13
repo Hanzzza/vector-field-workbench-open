@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 Hanzzza
+ * SPDX-License-Identifier: GPL-3.0-only
+ * See LICENSE and NOTICE in the project root. */
 /* The cover shares the workbench's cut corners, signal colour and two-facet mark. */
 .opening {
   --gutter: clamp(26px, 5.5vw, 108px);
@@ -1151,3 +1154,27 @@
     justify-content: space-between;
   }
 }
+
+.opening .film-scroll {
+  position:absolute; bottom: 10px; left:50%; transform:translateX(-50%);
+  display:grid; place-items:center; gap:4px; min-width:154px;
+  padding:7px 20px 4px; z-index:2; text-transform:uppercase;
+  font: 600 11px/1.3 var(--type); letter-spacing:.13em; color:#c7d4e3;
+}
+.opening .film-scroll:active{transform:translateX(-50%) translateY(1px)}
+.film-scroll span {display:flex; align-items:center; gap:12px}
+.film-scroll span::before,.film-scroll span::after {content:"";height:1px;width:23px;background:#627082}
+.film-scroll svg { color:var(--key); animation: scroll-pulse 1.9s ease-in-out infinite }
+.film-scroll path:first-child {opacity:.55}
+.film-scroll:is(:hover,:focus-visible) span { color:var(--key) }
+@keyframes scroll-pulse {0%,100%{opacity:.7; transform:translateY(-2px)}48%{opacity:1; transform:translateY(2px)}}
+@media (max-width:1220px) and (min-height:611px), (orientation:portrait) {
+  .film[data-intro='false'] :is(.film-caption, .film-track){bottom:43px}
+  .opening .film-scroll {bottom:3px;display:flex;justify-content:center;gap:10px}
+  .opening .film-scroll span::before,.opening .film-scroll span::after {display:none}
+}
+@media (orientation:landscape) and (max-height:610px) {
+  .opening .film-scroll {bottom:4px;padding:7px}
+  .opening .film-scroll span{position:absolute;width:1px;height:1px;clip-path:inset(100%);overflow:hidden}
+}
+@media (prefers-reduced-motion:reduce){.film-scroll svg{animation:none}}

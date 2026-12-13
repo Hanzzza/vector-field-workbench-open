@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { openStudio } from '../fixtures/mvpb-browser'
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
@@ -128,9 +132,9 @@ test('三维深度与切片、全局流线与方向锥矢量导出、场景还�
   expect((await gl.screenshot()).equals(faded)).toBe(false)
   await expect(page.locator('html')).toHaveAttribute('data-sent', sent!)
   await shot(page, info, '02-3d-depth-alpha-slice')
-  await openDetails(page, '三维图像导出')
-  await page.getByRole('button', { name: '预览投影线图' }).click()
-  const hidden = (await bytes(await download(page, '导出投影 SVG'))).toString()
+
+  await openStudio(page, 'SVG')
+  const hidden = (await bytes(await download(page, '导出 SVG'))).toString()
   const amount = (hidden.match(/data-index="\d+"/g) || []).length
   expect(amount).toBeGreaterThan(1000)
   expect(amount).toBeLessThan(1500)
@@ -140,7 +144,7 @@ test('三维深度与切片、全局流线与方向锥矢量导出、场景还�
   await expect(gl).toHaveAttribute('data-global-segments', /^[1-9]/)
   await expect(gl).toHaveAttribute('data-instances', '0')
   await shot(page, info, '03-3d-global-streamlines')
-  const svg = await download(page, '导出投影 SVG'),
+  const svg = await download(page, '导出 SVG'),
     xml = (await bytes(svg)).toString()
   expect(xml).not.toMatch(/<image|data:image/i)
   expect(xml).toContain('direction-cone')
@@ -148,7 +152,7 @@ test('三维深度与切片、全局流线与方向锥矢量导出、场景还�
   const colors = new Set([...xml.matchAll(/data-kind="global" stroke="([^"]+)"/g)].map((m) => m[1]))
   // Each circular helix has constant speed along its own radius.
   expect(colors.size).toBeGreaterThan(32)
-  const png = await download(page, '导出 3D PNG'),
+  const png = await download(page, '导出 PNG'),
     raw = await bytes(png)
   expect([raw.readUInt32BE(16), raw.readUInt32BE(20)]).toEqual([3840, 2160])
   expect(raw.byteLength).toBeGreaterThan(100000)

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { expect, test, type Page } from '@playwright/test'
 import { gzipSync } from 'node:zlib'
@@ -124,7 +127,7 @@ test('switch languages in either direction, persist after reload and leave the d
   await expect(p.getByText('Sampled', { exact: true })).toBeVisible()
   await enOnly(p)
   await p.locator('.export-top').click()
-  await expect(p.getByRole('dialog', { name: 'Export image or animation' })).toBeVisible()
+  await expect(p.getByRole('dialog', { name: 'Export studio' })).toBeVisible()
   await enOnly(p)
   await p.reload()
   await expect(p.locator('.mast')).toBeVisible()

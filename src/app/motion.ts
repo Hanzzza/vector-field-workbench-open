@@ -1,7 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { MovieInput, MovieReply, MovieSpec } from '../contracts/movie'
 // Codec validity and per-canvas geometry are independent of run length.
 // The worker stores compressed Blob parts; at no point do we allocate N raw frames.
-export function movieLimits({ width: w, height: h, frames, seconds }: MovieSpec) {
+export function movieLimits({ width: w, height: h, frames, seconds }: SizeCheck) {
   if (![w, h].every((n) => Number.isInteger(n) && n >= 64 && n <= 8192) || w * h > 32 * 1024 * 1024)
     return '请使用 64–8192 px 的整数尺寸，总像素最多 32 Mi。'
   if (
@@ -14,12 +17,14 @@ export function movieLimits({ width: w, height: h, frames, seconds }: MovieSpec)
     return '请输入有效时长和帧数，帧率最高为 60 fps。'
 }
 
-export function movieWarning(spec: MovieSpec, deviceGiB?: number) {
+type SizeCheck=Omit<MovieSpec,'format'> & { format: MovieSpec['format'] | 'MP4' | 'WebM' }
+export function movieWarning(spec: SizeCheck, deviceGiB?: number) {
   const pixels = spec.width * spec.height
   // Canvas + readback + encoder scratch. Encoded part sizes are content
   // dependent. This is a caution heuristic, never a free-RAM measurement.
   const scratchMiB = Math.ceil((pixels * 28) / 1048576)
-  const estimatedMiB = scratchMiB + (pixels * spec.frames * (spec.format === 'GIF' ? 0.45 : 1.25)) / 1048576
+  const video = spec.format === 'MP4' || spec.format === 'WebM'
+  const estimatedMiB = scratchMiB + (pixels * spec.frames * (video ? 0.05 : spec.format === 'GIF' ? 0.45 : 1.25)) / 1048576
   const threshold = deviceGiB && deviceGiB > 0 ? Math.min(480, deviceGiB * 80) : 320
   return estimatedMiB >= threshold || pixels * spec.frames >= 600_000_000 ? scratchMiB : undefined
 }

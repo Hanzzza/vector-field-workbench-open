@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import zipfile
 from windows_package import launchers
 
-VERSION = '0.8.2'
+VERSION = '0.9.0'
 OUT = Path('artifacts')
 PROOF = OUT / 'verification'
 DIST = Path('dist')
@@ -28,7 +28,7 @@ INTRO = f"""Vector Field Workbench / 向量场工作台 {VERSION}
    The Windows launcher selects an available port. Keep its window open during use.
 3. The workbench opens in English. Select 中文 for Chinese. Double-click an equation
    to edit it. Save your work with Export scene JSON before changing computers.
-   See README.md for optional developer commands.
+   See docs/guide.md for measurements, camera paths and video export.
 
 1. 右键选择「全部解压」，双击 open-workbench.html。无需联网、启动服务或输入命令。
    推荐新版 Edge 或 Chrome。三维视图需要 WebGL 2。点顶栏「中文」切换语言。
@@ -36,7 +36,7 @@ INTRO = f"""Vector Field Workbench / 向量场工作台 {VERSION}
    它会自动选取可用端口。使用时保持窗口开启，关闭窗口即停止服务。
    遇到系统策略拦截请保留防护，改用在线安装或联系管理员。
 3. 双击公式编辑，点「源码」可粘贴文本或 LaTeX。三维视图右下角双击轴球对齐，再双击翻转。
-   请导出场景 JSON 保留可编辑结果。更多操作见 README.zh-CN.md 及 docs/guide.zh-CN.md。
+   请导出场景 JSON 保留可编辑结果。积分、运镜和视频导出见 docs/guide.zh-CN.md。
 
 Online / 在线 https://hanzzza.github.io/vector-field-workbench-open/#workbench
 Source / 源码 dist/{SOURCE}
@@ -108,7 +108,7 @@ def static_checks():
         assert f'](#{anchor})' in intro[-1], path
         assert 'https://hanzzza.github.io/vector-field-workbench-open/#workbench' in intro[4], path
         assert f'/releases/download/v{VERSION}/{ARCHIVE.name}' in '\n'.join(intro), path
-    assert Path('docs/guide.zh-CN.md').is_file()
+    assert all(Path(p).is_file() for p in ['docs/guide.md', 'docs/guide.zh-CN.md'])
     assert read('package.json')['license'] == lock['packages']['']['license'] == 'GPL-3.0-only'
     assert 'license = "GPL-3.0-only"' in Path('src-tauri/Cargo.toml').read_text(encoding='utf-8')
     assert digest(Path('LICENSE').read_bytes()) == '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986'
@@ -120,7 +120,7 @@ def static_checks():
     assert len(chunks) == 1 and standalone.count('data:font/woff2') == 20
     program = base64.b64decode(chunks[0], validate=True).decode('utf-8')
     assert not re.search(r'\beval\b|\bnew\s+Function\b|<select\b', program)
-    assert '8080' not in ''.join(Path(p).read_text(encoding='utf-8') for p in ('README.md','README.zh-CN.md','docs/guide.zh-CN.md'))
+    assert '8080' not in ''.join(Path(p).read_text(encoding='utf-8') for p in ('README.md','README.zh-CN.md','docs/guide.md','docs/guide.zh-CN.md'))
     print('Portable HTML, inline program, embedded fonts and dynamic port strategy checked.')
     roots = ['src', 'public', 'scripts', 'dist']
     files = [p for root in roots for p in Path(root).rglob('*') if p.suffix in ('.ts', '.js', '.tsx', '.mjs', '.html')]
@@ -132,7 +132,12 @@ def static_checks():
         if p.parts[0] == 'src' or p.name == 'index.html':
             assert not re.search(r'<select\b', text, re.I), p
             sites += len(re.findall(r'<TacticalSelect[\s>]', text))
+        if p.suffix == '.tsx':
+            # Text transport symbols vary with the OS font. Mathematical
+            # products, keyboard labels and units can still use real symbols.
+            assert not re.search(r'[\u2161\u25b6\u25c0\u2039\u203a\u2197\u23f8\u23f9\u23ef]|>\s*[?\u00d7]\s*<', text), p
     assert sites >= 25
+    print('Text transport and close glyphs absent from interactive components.')
     assets = sorted((DIST / 'assets').glob('*.js'))
     workers = [p.name for p in assets if '.worker-' in p.name]
     assert {w.split('-')[0] for w in workers} == {'sample.worker', 'sequence.worker', 'motion.worker', 'film.worker'}
@@ -212,7 +217,7 @@ def release(origin, pack):
     contents = {**{'dist/' + k: v for k, v in assets.items()}, '使用说明.txt': INTRO.encode()}
     contents.update(launchers())
     contents['open-workbench.html'] = (OUT / 'open-workbench.html').read_bytes()
-    for k in ['README.md', 'README.zh-CN.md', 'docs/guide.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES.md']:
+    for k in ['README.md', 'README.zh-CN.md', 'docs/guide.md', 'docs/guide.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES.md']:
         contents[k] = Path(k).read_bytes()
     for scene in sorted(Path('docs/examples').glob('*.json')):
         contents[scene.as_posix()] = scene.read_bytes()

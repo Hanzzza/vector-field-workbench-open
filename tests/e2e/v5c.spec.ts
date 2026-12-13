@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -87,8 +90,8 @@ test('三维泊松箭头、剖切、相机、切片、真实世界拾取、PNG/S
   await page.getByRole('button', { name: 'XZ', exact: true }).click()
   await page.getByRole('button', { name: '等轴', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-sent', sent!)
-  await openDetails(page, '三维图像导出')
-  const solid = (await bytes(await download(page, '导出投影 SVG'))).toString()
+
+  const solid = (await bytes(await download(page, '导出 SVG'))).toString()
   const analyze = async (source: string) =>
     page.evaluate((s) => {
       const doc = new DOMParser().parseFromString(s, 'image/svg+xml'),
@@ -111,12 +114,12 @@ test('三维泊松箭头、剖切、相机、切片、真实世界拾取、PNG/S
     }, source)
   expect(new Set((await analyze(solid)).map((a) => a.color)).size).toBe(1)
   await choose(page.getByLabel('配色', { exact: true }), 'viridis')
-  const svg = (await bytes(await download(page, '导出投影 SVG'))).toString()
+  const svg = (await bytes(await download(page, '导出 SVG'))).toString()
   expect(svg).not.toMatch(/<image\b|data:image/i)
   const entries = await analyze(svg)
   expect(new Set(entries.map((a) => a.color)).size).toBeGreaterThan(20)
   expect(svg).toContain('体密度随场强增加')
-  const png = await bytes(await download(page, '导出 3D PNG'))
+  const png = await bytes(await download(page, '导出 PNG'))
   expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3840, 2160])
   const rect = (await gl(page).boundingBox())!
   for (const a of entries
@@ -236,7 +239,7 @@ test('二维导出的全部实际箭形在 5× 和 10× 共享同一封顶几何
   await preset(page, '电偶极子（三维截面）')
   await choose(page.getByLabel('箭长模式'), 'adaptive')
   await openDetails(page, '采样范围与箭头样式')
-  await openDetails(page, '导出图像')
+
   async function paths(scale: string) {
     await page.getByLabel('箭长比例').fill(scale)
     const s = (await bytes(await download(page, '导出 SVG'))).toString()

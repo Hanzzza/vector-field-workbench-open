@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { ui, displayName } from '../platform/messages'
 import { TacticalSelect } from './TacticalSelect'
 import { NumberEntry } from './InstrumentSlider'
@@ -129,7 +132,7 @@ export function FlowControls({
             {active
               ? a
                 ? (packedArrows ?? active.arrows.length) + ui(' 支箭头')
-                : active.lines.length + ui(' 条流线')
+                : active.tile ? '≈ ' + active.tile.instances + ui(' 条流线 · 周期复用') : active.lines.length + ui(' 条流线')
               : ui('正在计算分布')}
             {c.lockedM !== null ? ui(' · 参考场强已锁定') : !cached && interacting && ui(' · 暂时固定范围')}
           </small>

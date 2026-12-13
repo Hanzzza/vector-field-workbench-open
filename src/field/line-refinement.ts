@@ -1,4 +1,7 @@
-import type { LineGeometryUpdate, LineProgress, SampleBatch, SampleRequest } from '../contracts'
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import type { LineGeometryUpdate, LineProgress, SampleBatch, SampleRequest, FlowLine } from '../contracts'
 import { flowGeometry } from './flow'
 import { addVolume } from './volume'
 import { linePlacement } from './line-density'
@@ -7,10 +10,10 @@ import { volumeLinePlacement } from './streamline3'
 /** Placement yields between seeds and inside long integrations. Accepted lines, the RNG,
  * neighbour queue and spatial index survive until the next advance. */
 type Cursor = () => { done: boolean; update: LineGeometryUpdate }
-export function beginLinePlacement(req: SampleRequest, batch: SampleBatch) {
+export function beginLinePlacement(req: SampleRequest, batch: SampleBatch, previous?: readonly FlowLine[]) {
   let advance: Cursor | undefined
-  batch.flow = flowGeometry(req, (axes, at, config, M) => {
-    const job = linePlacement(axes, at, config, M)
+  batch.flow = flowGeometry(req, (axes, at, config, M, visible) => {
+    const job = linePlacement(axes, at, config, M, visible, [], 256, false, previous)
     const first = job.next().value
     advance = () => {
       const step = job.next()
@@ -27,6 +30,7 @@ export function beginLinePlacement(req: SampleRequest, batch: SampleBatch) {
     }
     return first
   })
+  if (batch.flow?.tile) advance = () => ({ done: true, update: { flow: batch.flow! } })
   if (!advance) return
   // A deterministic coarse frame. Dispersed seeds retain production integration
   // tolerances so every displayed curve remains a prefix of the final figure.
@@ -71,5 +75,6 @@ export function lineProgress(
       }
     }
   }
-  return { stage, computeMs, coverageCells, lines: lines.length, segments }
+  const repeated = 'flow' in update && update.flow.tile
+  return { stage, computeMs, coverageCells, lines: repeated ? repeated.instances : lines.length, segments }
 }

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile, appendFile } from 'node:fs/promises'
@@ -78,8 +81,8 @@ async function shot(p: Page, i: TestInfo, name: string) {
   }
 }
 async function exportSvg(p: Page, three = false) {
-  await openDetails(p, three ? '三维图像导出' : '导出图像')
-  const data = (await bytes(await download(p, three ? '导出投影 SVG' : '导出 SVG'))).toString()
+
+  const data = (await bytes(await download(p, '导出 SVG'))).toString()
   expect(data).not.toMatch(/<image\b|data:image|foreignObject|NaN|Infinity/i)
   return data
 }
@@ -212,7 +215,6 @@ test('面密度按局部场强着色，图例与双护套及 4K 文件一致', a
   await expect(plane(p)).toHaveAttribute('data-color-scale', 'log')
   await button(p, '重定标').click()
   expect(await sent(p)).toBe(before)
-  await p.locator('summary', { hasText: '导出图像' }).click()
   await rail(p)
   await button(p, '2 个定义').click()
   await expect(p.locator('.formula-sheet .math-row')).toHaveCount(3)

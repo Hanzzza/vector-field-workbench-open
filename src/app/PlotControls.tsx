@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { volumeBudget, relativeLines } from '../field/volume-budget'
 import { diagnostic } from '../platform/diagnostics'
 import { ui } from '../platform/messages'
 import { TacticalSelect } from './TacticalSelect'
@@ -168,6 +172,17 @@ export function PlotControls({ settings, configure, rescale, frozen, spatial, bo
                   volume: {
                     ...settings.volume,
                     axes,
+                    ...(globalLines && {
+                      globalLines: volumeBudget(
+                        axes,
+                        !!settings.animation.light3,
+                        relativeLines(
+                          settings.volume.axes,
+                          !!settings.animation.light3,
+                          settings.volume.globalLines!,
+                        ),
+                      ),
+                    }),
                     slice: { ...s, value: b ? Math.max(b.min, Math.min(b.max, s.value)) : s.value },
                   },
                   reference: null,
@@ -191,7 +206,8 @@ export function PlotControls({ settings, configure, rescale, frozen, spatial, bo
           }}
         >
           <div className={fill ? 'density-counts' : 'axis-matrix'}>
-            {!fill && [ui('轴'), ui('最小'), ui('最大'), ui('点数')].map((col) => <small key={col}>{col}</small>)}
+            {!fill &&
+              [ui('轴'), ui('最小'), ui('最大'), ui('点数')].map((col) => <small key={col}>{col}</small>)}
             {axes.map((axis, i) => (
               <div className="axis-row" key={i}>
                 <span>

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -82,7 +85,7 @@ test('工业与出版主题、三组真实控件、两档首屏与出版对比�
   expect(await page.locator('.plot').evaluate((el) => getComputedStyle(el, '::after').display)).toBe('none')
   await expect(page.getByText('已完成采样', { exact: true })).toBeVisible()
   await capture(page, info, '06-paper-publication')
-  await openDetails(page, '导出图像')
+
   // Measure the visible SVG legend itself. It now shares a scale band
   // outside the plot, instead of covering the lower-right corner of the data.
   const measureLegend = async () => {

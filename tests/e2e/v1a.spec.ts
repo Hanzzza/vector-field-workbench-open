@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
@@ -26,7 +29,7 @@ async function capture(p: Page, info: TestInfo, name: string) {
   await p.locator('.field-panel').screenshot({ path: join(dir, info.project.name + '-' + name + '.png') })
 }
 async function formats(p: Page, info: TestInfo, kind: string) {
-  await openDetails(p, '导出图像')
+
   const file = await download(p, '导出 SVG')
   const xml = (await bytes(file)).toString()
   expect(xml).not.toMatch(/<image\b|data:image|foreignObject/i)

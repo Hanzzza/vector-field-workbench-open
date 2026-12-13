@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { openStudio } from '../fixtures/mvpb-browser'
 import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect } from '@playwright/test'
@@ -89,8 +93,9 @@ test('4K PNG 与可编辑 SVG 共享屏幕投影；错误草稿导出有效图',
   await page.mouse.up()
   await (await openSource(page)).fill('x+')
   await expect(page.getByText('当前草稿待修复', { exact: true })).toBeVisible()
-  await openDetails(page, '导出图像')
-  await expect(page.getByText(/导出对象为保留的有效快照/)).toBeVisible()
+
+  await openStudio(page, 'PNG')
+  await expect(page.getByText('将导出上次有效画面')).toBeVisible()
   const png = await download(page, '导出 PNG'),
     data = await bytes(png)
   expect(data.subarray(1, 4).toString()).toBe('PNG')
@@ -154,8 +159,10 @@ test('4K PNG 与可编辑 SVG 共享屏幕投影；错误草稿导出有效图',
     await png.saveAs(join(dir, info.project.name + '-rotation-4k.png'))
     await file.saveAs(join(dir, info.project.name + '-rotation.svg'))
   }
-  await page.getByLabel('导出宽').fill('1024')
-  await page.getByLabel('导出高').fill('768')
+  await openStudio(page, 'PNG', false)
+  await page.getByRole('button', { name: '锁定宽高比' }).click()
+  await page.getByLabel('输出宽度').fill('1024')
+  await page.getByLabel('输出高度').fill('768')
   const custom = await bytes(await download(page, '导出 PNG'))
   expect([custom.readUInt32BE(16), custom.readUInt32BE(20)]).toEqual([1024, 768])
 })
@@ -233,7 +240,7 @@ test('生产包离线重开后加载预设、129² 采样并导出文件', async
   await preset(page, '点源（三维截面）')
   await setGrid(page, 129)
   await expect(page.getByText('16640', { exact: true })).toBeVisible()
-  await openDetails(page, '导出图像')
+
   expect((await bytes(await download(page, '导出 SVG'))).toString()).toContain('data-index="16640"')
   await openDetails(page, '场景文件与 LaTeX')
   const json = (await bytes(await download(page, '导出 JSON'))).toString()

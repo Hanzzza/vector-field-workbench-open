@@ -1,4 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import type { PlaneAxes, ScalarGrid, SampleRequest, XY } from '../contracts'
+import { periodicCells } from './periodic-cells'
 import { fieldEvaluator } from './calculus'
 
 // For a non-ambiguous mask the low and high nibbles are the two cut edges,
@@ -194,8 +198,14 @@ export function background(req: SampleRequest): ScalarGrid | undefined {
   const config = req.analysisSettings
   if (!config || config.source === 'none' || (!config.heat && !config.contours) || req.axes.length !== 2)
     return
-  const start = performance.now(),
-    axes = scalarAxes(req.axes, req.scalarPreview),
+  // The vector period also holds for the Jacobian. Resolve one full
+  // period instead of aliasing hundreds of vortices to a coarse grid.
+  const start = performance.now(), cell=periodicCells(req),
+    count=req.scalarPreview ? 33 : 81,
+    axes:PlaneAxes = cell ? [
+      {min:cell.x,max:cell.x+2*cell.w,count},
+      {min:cell.y,max:cell.y+2*cell.h,count}
+    ] : scalarAxes(req.axes, req.scalarPreview),
     visibleValues: number[] = []
   const [x, y] = axes,
     values = new Float64Array(x.count * y.count).fill(NaN),
@@ -252,6 +262,7 @@ export function background(req: SampleRequest): ScalarGrid | undefined {
   })
   return {
     axes,
+    ...(cell && {periodic:true}),
     visibleValues: visibleValues.length ? Float64Array.from(visibleValues) : undefined,
     source: config.source,
     heat: config.heat,

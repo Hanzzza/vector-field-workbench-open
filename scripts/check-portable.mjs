@@ -67,10 +67,19 @@ async function check(channel, url, fallback) {
     await panel.getByRole('button', { name: '应用', exact: true }).click()
     await expect(page.locator('.stage-math').first()).toHaveAttribute('data-latex', /frac/)
     await page.getByLabel('经典场预设').click()
+    await page.getByRole('option', { name: '旋转场', exact: true }).click()
+    await page.getByLabel('曲线积分', { exact: true }).check()
+    await expect.poll(async () => {
+      const integral = await page.getByTestId('integrals').getAttribute('data-circulation')
+      return Number(integral)
+    }).toBeCloseTo(2 * Math.PI, 8)
+    await page.getByLabel('经典场预设').click()
     await page.getByRole('option', { name: '行波涡旋', exact: true }).click()
     await page.getByRole('radio', { name: '变密度', exact: true }).check()
-    await page.getByLabel('预计算帧数').click()
-    await page.locator('[role=option][data-value="36"]').click()
+    await page.locator('.time-window input[name=max]').fill('3')
+    await page.getByRole('button', { name: '应用时段' }).click()
+    await page.getByLabel('播放帧率').click()
+    await page.locator('[role=option][data-value="12"]').click()
     await page.getByRole('button', { name: '播放', exact: true }).click()
     await expect(page.locator('.sequence-badge')).toContainText('36', { timeout: 60000 })
     await page.getByRole('button', { name: '暂停', exact: true }).click()
@@ -83,6 +92,12 @@ async function check(channel, url, fallback) {
     await expect(volume).toHaveAttribute('data-instances', '2197', { timeout: 20000 })
     await page.locator('[data-pole=X]').dblclick()
     await expect(page.locator('[data-pole=X]')).toHaveText('+X', { timeout: 15000 })
+    await page.locator('.export-top').click()
+    await page.locator('.formats button', { hasText: 'MP4' }).click()
+    await page.getByRole('button', { name: '自定义', exact: true }).click()
+    await page.getByRole('button', { name: '插入关键帧', exact: true }).click()
+    await expect(page.getByLabel('关键帧时刻', { exact: true })).toHaveValue('25')
+    await page.getByRole('button', { name: '关闭导出', exact: true }).click()
     assert.ok(workers.size >= 2 && [...workers].every((url) => url.startsWith('blob:')))
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])
@@ -97,6 +112,8 @@ async function check(channel, url, fallback) {
         external,
         errors,
         math: true,
+        integrals: true,
+        shotEditor: true,
         webgl: true,
         instances: 2197,
         view: '+X',

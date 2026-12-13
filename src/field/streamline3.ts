@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { seedMirrors, seedOrbit, crossingSeed } from './symmetric-seeds'
 import { maxLightTrails, maxVolumeLines } from '../contracts'
 import type { Line3, VolumeAxes, XYZ } from '../contracts'
 import { trace } from './streamline'
@@ -112,6 +116,19 @@ export function* volumeLinePlacement(
         }
     return false
   }
+  const mirrors = count > 1 ? seedMirrors(axes, at) : []
+  // Do not insert a partial orbit: the greedy index would immediately
+  // reject its partners. Budget, clipping and spacing must be decided
+  // against the same previous set for all seeds in the group.
+  function* solve(seed: XYZ, allowance: number) {
+    const path = integrationSteps3(at, axes, seed, Math.min(512, Math.floor(allowance / 2)), 5e-7)
+    let trial = path.next()
+    while (!trial.done) {
+      yield lines
+      trial = path.next()
+    }
+    return trial.value
+  }
   const shifts = [0.754877666, 0.56984029, 0.43851]
   // Two additional jittered passes probe still-empty regions after the first lattice.
   for (let k = -inherited.length; k < 3 * cells && lines.length < count && remaining > 6; k++) {
@@ -146,33 +163,54 @@ export function* volumeLinePlacement(
     const trailExclusion = disk?.exclusion ?? (k < 0 ? 0.028 : inner ? 0.46 : outer)
     const exclusion = luminous ? trailExclusion : k < 0 ? 0.85 : 1
     if (near(seed, exclusion)) continue
-    const path = integrationSteps3(at, axes, seed, Math.min(512, Math.floor(remaining / 2)), 5e-7)
-    let trial = path.next()
-    while (!trial.done) {
-      yield lines
-      trial = path.next()
+    let seeds = seedOrbit(seed, mirrors, pitch * exclusion)
+    const first = seeds[0]
+    if (near(first, exclusion)) continue
+    let initial = yield* solve(first, remaining)
+    if (luminous && !section) section = fluxSection(axes, initial, count)
+    if (mirrors.length && seeds.length === 1 && count % 2 === 0) continue
+    const mid = crossingSeed(initial.points, first, mirrors)
+    if (mid) {
+      seeds = seedOrbit(mid, mirrors, pitch * exclusion)
+      if (near(seeds[0], exclusion)) continue
+      initial = yield* solve(seeds[0], remaining)
     }
-    const line = trial.value
-    // Space the seeds, but let animated tips reach their own integration
-    // limit rather than cutting a ray at a neighbouring ray.
-    let lo = 0,
-      hi = line.points.length - 1
-    if (!luminous) {
-      lo = hi = line.points.indexOf(seed)
-      while (lo > 0 && !near(line.points[lo - 1], 0.45)) lo--
-      while (hi + 1 < line.points.length && !near(line.points[hi + 1], 0.45)) hi++
+    if (
+      seeds.length > count - lines.length ||
+      seeds.length * 5 > remaining ||
+      seeds.some((p) => near(p, exclusion))
+    )
+      continue
+    const group: typeof lines = []
+    let required = 0
+    for (const anchor of seeds) {
+      const line = group.length ? yield* solve(anchor, remaining) : initial
+      let lo = 0,
+        hi = line.points.length - 1
+      if (!luminous) {
+        // Reference streamlines honour spacing. Optical guides follow
+        // their whole trajectories to a true boundary or solver stop.
+        lo = hi = line.points.indexOf(anchor)
+        while (lo > 0 && !near(line.points[lo - 1], 0.45)) lo--
+        while (hi + 1 < line.points.length && !near(line.points[hi + 1], 0.45)) hi++
+      }
+      const points = luminous ? line.points : line.points.slice(lo, hi + 1)
+      required += points.length - 1
+      if (points.length < 6 || required > remaining) break
+      group.push({
+        anchor,
+        points,
+        stops: lo || hi + 1 < line.points.length ? ['spacing'] : line.stops,
+        magnitudes: luminous ? line.magnitudes : line.magnitudes.slice(lo, hi + 1),
+      })
     }
-    const points = luminous ? line.points : line.points.slice(lo, hi + 1)
-    if (points.length < 6) continue
-    if (luminous && !section) section = fluxSection(axes, line, count)
-    for (const p of points) insert(p)
-    lines.push({
-      anchor: seed,
-      points,
-      stops: lo || hi + 1 < line.points.length ? ['spacing'] : line.stops,
-      magnitudes: luminous ? line.magnitudes : line.magnitudes.slice(lo, hi + 1),
-    })
-    remaining -= points.length - 1
+    if (group.length !== seeds.length) continue
+    for (const item of group) {
+      for (const p of item.points) insert(p)
+      lines.push(item)
+      remaining -= item.points.length - 1
+      if (group.length > 1) yield lines
+    }
   }
   return lines
 }

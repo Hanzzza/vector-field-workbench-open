@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 // Byte-check and extract real release archives. Exercise both a clean install
 // and an in-place service-worker update, never touching the user's preview.
 import { chromium, webkit, expect } from '@playwright/test'
@@ -57,7 +60,7 @@ async function check(engine, name, old, current, upgrade) {
       const source = notice.getByRole('link', { name: /Download source/ })
       const [download] = await Promise.all([notice.waitForEvent('download'), source.click()])
       const bytes = await readFile(await download.path())
-      assert.equal(download.suggestedFilename(), 'vector-field-workbench-source-0.8.2.zip')
+      assert.equal(download.suggestedFilename(), 'vector-field-workbench-source-0.9.0.zip')
       assert.ok(bytes.equals(current.get('/' + download.suggestedFilename()).bytes))
       console.log('Source verified', name, download.suggestedFilename(), digest(bytes))
       await notice.close()
@@ -92,7 +95,7 @@ async function check(engine, name, old, current, upgrade) {
         el.value = 'x+123'
       })
       await Promise.all([page.waitForEvent('domcontentloaded'), button('立即更新').click()])
-      await expect(page.locator('.edition')).toHaveText('v0.8.2')
+      await expect(page.locator('.edition')).toHaveText('v0.9.0')
       // The 0.8.1 installation has a saved language. Verify that both the
       // preference and uncommitted edits survive update and language changes.
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
@@ -106,7 +109,7 @@ async function check(engine, name, old, current, upgrade) {
       await expect(page.getByTestId('probe-values')).toContainText('(7, 1)')
       await offline()
     }
-    await expect(page.locator('.edition')).toHaveText('v0.8.2')
+    await expect(page.locator('.edition')).toHaveText('v0.9.0')
     const stopped = new Promise((resolve) => host.close(resolve))
     host.closeAllConnections()
     await stopped
@@ -117,7 +120,7 @@ async function check(engine, name, old, current, upgrade) {
     page = await ctx.newPage()
     const navigation = await page.goto(url + '#workbench')
     await offline()
-    await expect(page.locator('.edition')).toHaveText('v0.8.2')
+    await expect(page.locator('.edition')).toHaveText('v0.9.0')
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     // Fetch and hash every precached resource after shutting down the server.
     const checks = await page.evaluate(
@@ -130,7 +133,7 @@ async function check(engine, name, old, current, upgrade) {
         }
         return result
       },
-      [...files.keys()].filter((k) => k !== '/sw.js' && k !== '/vector-field-workbench-source-0.8.2.zip'),
+      [...files.keys()].filter((k) => k !== '/sw.js' && k !== '/vector-field-workbench-source-0.9.0.zip'),
     )
     for (const [path, hash] of checks) assert.equal(hash, digest(files.get(path).bytes), path)
     await expect(page.locator('.equation-rail .ML__latex')).toBeVisible()
@@ -155,7 +158,7 @@ async function check(engine, name, old, current, upgrade) {
       version: browser.version(),
       upgrade,
       from: upgrade ? "0.8.1" : null,
-      to: "0.8.2",
+      to: "0.9.0",
       newTabAfterShutdown: true,
       offlineMath: true,
       offline: true,
@@ -180,6 +183,9 @@ async function check(engine, name, old, current, upgrade) {
       await page.getByRole('radio', { name: '流线', exact: true }).check()
       await page.locator('[data-stage=refined]').waitFor()
       const dl = async (label, dimension) => {
+        await page.locator('.export-top').click()
+        await page.locator('.formats button', { hasText: 'SVG' }).click()
+        await expect(page.getByAltText('SVG 实际导出效果')).toBeVisible()
         const [file] = await Promise.all([page.waitForEvent('download'), button(label).click()])
         const source = await readFile(await file.path(), 'utf8')
         assert.doesNotMatch(source, /<image\b|data:image|foreignObject|probe-vector/i)
@@ -190,10 +196,10 @@ async function check(engine, name, old, current, upgrade) {
           assert.match(source, /data-kind="streamline"/)
         }
         await writeFile(join(evidence, name + '-offline-' + dimension + 'd.svg'), source)
+        await button('关闭导出').click()
         return { bytes: Buffer.byteLength(source), sha256: digest(source) }
       }
       await ready()
-      await page.locator('summary', { hasText: '导出图像' }).click()
       record.planeSVG = await dl('导出 SVG', 2)
       await preset('三维螺旋场')
       const canvas = page.getByLabel('三维轨道视图')
@@ -210,8 +216,7 @@ async function check(engine, name, old, current, upgrade) {
       record.offlineWave = true
       await page.getByRole('radio', { name: '全局流线', exact: true }).check()
       await page.locator('[data-stage=refined]').waitFor()
-      await page.locator('summary', { hasText: '三维图像导出' }).click()
-      record.spaceSVG = await dl('导出投影 SVG', 3)
+      record.spaceSVG = await dl('导出 SVG', 3)
       await page.getByRole('radio', { name: '流动粒子', exact: true }).check()
       await expect(canvas).toHaveAttribute('data-instances', '0')
       await expect
@@ -256,7 +261,7 @@ async function check(engine, name, old, current, upgrade) {
     }
   }
 }
-const current = await extract('0.8.2')
+const current = await extract('0.9.0')
 const old = process.argv.includes('--upgrade') ? await extract('0.8.1') : null
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
   for (const upgrade of old ? [false, true] : [false]) await check(engine, name, old, current, upgrade)
