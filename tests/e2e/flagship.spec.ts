@@ -63,6 +63,29 @@ test('the discovery cue and top navigation traverse one document, including redu
   expect(snap.delta).toBeLessThan(2)
 })
 
+test('the English export action fits on a narrow desktop with its formats visible', async ({ page: p }) => {
+  await p.setViewportSize({ width: 1024, height: 900 })
+  await p.goto('/?lang=en#workbench')
+  const action = p.locator('aside .open-studio')
+  await action.scrollIntoViewIfNeeded()
+  await expect(action).toContainText('Export studio')
+  await p.evaluate(() => document.fonts.ready)
+  const bounds = await action.evaluate((el) => {
+    const title = el.querySelector('span')!.getBoundingClientRect()
+    const list = el.querySelector('small')!
+    const hint = list.getBoundingClientRect()
+    return {
+      aligned: title.left === hint.left && title.bottom <= hint.top,
+      fits:
+        list.scrollWidth <= list.clientWidth &&
+        hint.height <= parseFloat(getComputedStyle(list).lineHeight) + 1,
+    }
+  })
+  expect(bounds).toEqual({ aligned: true, fits: true })
+  await action.click()
+  await expect(p.getByRole('dialog', { name: 'Export studio' })).toBeVisible()
+})
+
 test('one export studio, slash help, an editable contour and signed measurements in the live plot and SVG', async ({
   page: p,
 }) => {
@@ -320,9 +343,14 @@ test('3D stream density controls, unobstructed zero axis and real high zoom part
   await preset(p, '三维螺旋场')
   await mode(p, '流动粒子')
   await p.mouse.move(890, 450)
-  await p.mouse.wheel(0, -1250)
+  // The first dolly still leaves the camera outside the cube. Move through
+  // the nearest corner, then let a full generation of old tails expire.
+  for (let step = 0; step < 3; step++) {
+    await p.mouse.wheel(0, -1250)
+    await p.waitForTimeout(240)
+  }
   await expect.poll(async () => Number(await gl.getAttribute('data-tail-segments'))).toBeGreaterThan(10000)
-  await p.waitForTimeout(380)
+  await p.waitForTimeout(980)
   // White heads are short. Require long coloured runs, excluding labels,
   // the white axes, neutral box and orientation dial from the crop.
   const frame = await gl.screenshot()
