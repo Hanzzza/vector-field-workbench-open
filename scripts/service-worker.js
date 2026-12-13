@@ -11,17 +11,35 @@ const urls = new Set(Object.keys(entries).map(absolute))
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(name)
-    // A 200 HTML fallback for a missing chunk must also fail installation.
-    for (const [path, expected] of Object.entries(entries)) {
-      const url = absolute(path)
-      const response = await fetch(url, {cache:'reload'})
-      if (!response.ok) throw new Error('Precache failed: ' + path)
-      const bytes = await response.clone().arrayBuffer()
-      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-      const actual = Array.from(hash, byte => byte.toString(16).padStart(2,'0')).join('')
-      if (actual !== expected) throw new Error('Precache content mismatch: ' + path)
-      await cache.put(url,response)
+    // No new requests after a failure. Drain outstanding writes before the
+    // failed version is deleted, leaving the active version untouched.
+    const queue = Object.entries(entries)
+    let next = 0, failure
+    async function fill() {
+      while (!failure && next < queue.length) {
+        const [path, expected] = queue[next++]
+        const url = absolute(path)
+        const hashed = /^assets\/.+-[\w-]{8,}\.[\w.]+$/.test(path)
+        try {
+          // A cached content-addressed chunk is still subject to the same digest.
+          for (const mode of hashed ? ['force-cache', 'reload'] : ['no-cache']) {
+            const response = await fetch(url, {cache:mode, priority:'low'})
+            if (response.ok) {
+              const bytes = await response.clone().arrayBuffer()
+              const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+              const actual = Array.from(hash, byte => byte.toString(16).padStart(2,'0')).join('')
+              if (actual === expected) {
+                await cache.put(url,response)
+                break
+              }
+            }
+            if (mode !== 'force-cache') throw new Error('Precache content mismatch: ' + path)
+          }
+        } catch (error) { failure = error }
+      }
     }
+    await Promise.all(Array.from({length:6}, fill))
+    if (failure) throw failure
   })().catch(async error => { await caches.delete(name); throw error }))
 })
 self.addEventListener('activate', event => {

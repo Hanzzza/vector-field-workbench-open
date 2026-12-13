@@ -30,7 +30,7 @@ export async function extract(version) {
       const path = join(rel.parentPath, rel.name),
         url = path.slice(root.length)
       const bytes = await readFile(path)
-      if (version === '0.8.0') assert.ok(bytes.equals(await readFile('dist' + url)), url)
+      if (version === '0.8.1') assert.ok(bytes.equals(await readFile('dist' + url)), url)
       files.set(url, { bytes, type: types[rel.name.split('.').pop()] ?? 'text/plain' })
     }
     console.log(JSON.stringify({ version, sha, files: files.size }))

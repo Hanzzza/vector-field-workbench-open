@@ -148,7 +148,7 @@ export function TracerLayer({
     }
     tracers.current?.setVisible(left, right, bottom, top)
     // Cache world-aligned trails beyond the clip. A paused animation can also reveal them.
-    const density = Math.min(scale * dpr, 4096 / Math.max(w, h), Math.sqrt(6000000 / (w * h)))
+    const density = Math.min(scale * dpr, 4096 / Math.max(w, h), Math.sqrt((navigator.hardwareConcurrency <= 4 ? 2_500_000 : 5_000_000) / (w * h)))
     const old = atlas.current
     if (
       !old ||

@@ -128,12 +128,12 @@ function helix(c: Context, time: number) {
   }
 }
 
-function saddle() {
+function saddle(width: number) {
   const plate = document.createElement('canvas')
-  plate.width = 1280
-  plate.height = 780
+  plate.width = width
+  plate.height = Math.round(width * 390 / 640)
   const c = plate.getContext('2d')!
-  c.scale(2, 2)
+  c.scale(width / 640, plate.height / 390)
   c.translate(320, 195)
   c.fillStyle = fill
   c.fillRect(-320, -195, 640, 390)
@@ -174,7 +174,7 @@ function saddle() {
 export function exhibitPreview(canvas: HTMLCanvasElement, name: Plate) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  const draw = name === 'saddle' ? saddle() : name === 'vortices' ? waves() : helix
+  const draw = name === 'saddle' ? saddle(canvas.width) : name === 'vortices' ? waves() : helix
   return (time: number) => {
     ctx.save()
     ctx.scale(canvas.width / 640, canvas.height / 390)

@@ -36,9 +36,15 @@ export function LightLayer({
   useLayoutEffect(() => {
     const base = (buffer.current ??= document.createElement('canvas'))
     // Rasterize the full sweep once, even when many time samples arrive.
-    base.width = w + Math.ceil(Math.abs(scene.sweep) * dpr)
-    base.height = h
     const c = base.getContext('2d')!
+    const width = w + Math.ceil(Math.abs(scene.sweep) * dpr)
+    if (base.width !== width || base.height !== h) {
+      base.width = width
+      base.height = h
+    } else {
+      c.resetTransform()
+      c.clearRect(0, 0, width, h)
+    }
     c.setTransform(dpr, 0, 0, dpr, left, 0)
     scene.background(c, playing && !scene.sweep)
   }, [scene, dpr, left, w, h, playing])
@@ -67,6 +73,11 @@ export function LightLayer({
       copy.drawImage(target, 0, 0)
       blendSince.current = performance.now()
     } else if (!delta) blendSince.current = 0
+    if (!playing && oldFrame.current) {
+      oldFrame.current.width = 1
+      oldFrame.current = null
+      blendSince.current = 0
+    }
     function draw(now: number) {
       // A worker reply and the previous RAF may land in the same paint.
       // Advance once and avoid a large jump when a tab becomes visible.

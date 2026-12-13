@@ -46,7 +46,7 @@ test('服务器停机并切换离线后，重载、公式、Worker、Canvas 和�
       const key=(await caches.keys()).find(name=>name.startsWith('vector-field:'))!
       return (await (await caches.open(key)).keys()).map(req=>new URL(req.url).pathname).sort()
     })
-    expect(entries).toEqual([...server.assets.keys()].filter(path=>path!=='/sw.js' && path!=='/vector-field-workbench-source-0.8.0.zip').sort())
+    expect(entries).toEqual([...server.assets.keys()].filter(path=>path!=='/sw.js' && path!=='/vector-field-workbench-source-0.8.1.zip').sort())
     expect(entries.filter(path=>path.endsWith('.woff2'))).toHaveLength(20)
     expect(entries.some(path=>path.includes('/sample.worker-'))).toBe(true)
     expect(entries.some(path=>path.includes('/mathlive-'))).toBe(true)

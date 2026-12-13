@@ -739,7 +739,7 @@ export function App({
               <polygon points="53.9,10.1 27.4,36.6 36.4,58.1" fill="var(--facet-blue)" />
             </svg>
             <h1>{zh ? '向量场工作台' : 'Vector Field Workbench'}</h1>
-            <small className="edition">v0.8.0</small>
+            <small className="edition">v0.8.1</small>
           </a>
           <small className="offline" role="status" title={diagnostic(offline.status)} data-ready={offline.status === '离线就绪'}>
             <span>{diagnostic(offline.status)}</span>{' '}

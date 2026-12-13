@@ -193,19 +193,42 @@ function Sample({
   const [hover, setHover] = useState(false)
   const [focus, setFocus] = useState(false)
   const [visible, setVisible] = useState(false)
+  const [near, setNear] = useState(false)
   const active = hover || focus
   const preview = useRef<ReturnType<typeof exhibitPreview>>(undefined)
   useEffect(() => {
     const el = canvas.current!
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
-      rootMargin: '120px',
+    let onScreen = false
+    const update = () => setVisible(onScreen && !document.hidden)
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting
+      update()
     })
+    // Prepare one still as the guide approaches. Only animate inside the viewport.
+    const warm = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNear(true)
+        warm.disconnect()
+      }
+    }, { rootMargin: '0px 0px 90% 0px' })
+    warm.observe(el)
     observer.observe(el)
-    return () => observer.disconnect()
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      document.removeEventListener('visibilitychange', update)
+      observer.disconnect()
+      warm.disconnect()
+    }
   }, [])
   useEffect(() => {
-    // Paint a still even below the fold, so jumps to #examples, prints and
-    // full-page captures never encounter a row of blank placeholders.
+    if (!near && !visible) return
+    const el = canvas.current!
+    if (!preview.current) {
+      const low = navigator.hardwareConcurrency <= 4
+      const scale = Math.min(low ? 1 : 2, Math.max(1, el.clientWidth * devicePixelRatio / 640))
+      el.width = Math.round(640 * scale)
+      el.height = Math.round(390 * scale)
+    } else if (!active || !visible) return
     const draw = (preview.current ??= exhibitPreview(canvas.current!, name))
     draw?.(timer.current)
     if (!active || !visible || !draw) return
@@ -222,7 +245,7 @@ function Sample({
     }
     id = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(id)
-  }, [visible, active, name])
+  }, [near, visible, active, name])
   return (
     <button
       className="field-sample"

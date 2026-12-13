@@ -1,3 +1,4 @@
+import { screenRatio, softwareGL } from './screen-budget'
 import { ParticleClock } from './particle-clock'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -57,6 +58,7 @@ export class VolumeView {
   particleClock?: ParticleClock
   private segments?: T.LineSegments
   private guideVertices = 0
+  private readonly software: boolean
   private movieSize?: {w:number; h:number}
   private fig?: VolumeFigure
   private contextRecovery: WEBGL_lose_context | null
@@ -82,6 +84,7 @@ export class VolumeView {
       powerPreference: 'high-performance',
       alpha: false,
     })
+    this.software = softwareGL(this.renderer.getContext())
     this.contextRecovery = this.renderer.getContext().getExtension('WEBGL_lose_context')
     this.camera.up.set(0, 0, 1)
     this.controls = new OrbitControls(this.camera, canvas)
@@ -239,7 +242,9 @@ export class VolumeView {
     if (!w || !h) return
     this.size = { w, h }
     this.projection(w / h)
-    const ratio = Math.min(2, window.devicePixelRatio || 1)
+    const ratio = this.software
+      ? screenRatio(w, h, window.devicePixelRatio, 950_000, 1)
+      : screenRatio(w, h, window.devicePixelRatio, 3_200_000)
     this.particleStyle.pixelRatio.value = ratio
     this.particleStyle.cssHeight.value = h
     this.renderer.setPixelRatio(ratio)

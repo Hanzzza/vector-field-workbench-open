@@ -97,7 +97,13 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
   }, [playing])
   useLayoutEffect(() => {
     const surface = host.current!
-    const scene = createFilm(surface)
+    // Let navigation and Skip paint before probing the driver or integrating the field.
+    let scene: ReturnType<typeof createFilm> | undefined
+    let audioFrame = 0
+    if (copy.current && pose.current.intro === 0) {
+      copy.current.inert = true
+      copy.current.style.opacity = '0'
+    }
     let frame = 0,
       previous = 0,
       visible = true,
@@ -108,7 +114,15 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
         previous = 0
         return
       }
+      if (!scene) {
+        scene = createFilm(surface)
+        audioFrame = requestAnimationFrame(() => {
+          if (visible && !document.hidden && pose.current.intro < 1 && !silence.current) startAudio()
+        })
+        now = performance.now()
+      }
       const camera = pose.current
+      const elapsed = previous && running.current ? now - previous : 0
       if (running.current) {
         const dt = previous ? Math.min(0.08, (now - previous) / 1000) : 0
         previous = now
@@ -121,7 +135,7 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
           }
         }
       } else previous = 0
-      scene.render(camera)
+      scene.render(camera, elapsed)
       if (running.current) frame = requestAnimationFrame(tick)
       if (lastIntro === camera.intro) return
       lastIntro = camera.intro
@@ -164,8 +178,7 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
     reduced.addEventListener('change', motionPreference)
     document.addEventListener('visibilitychange', visibility)
     refresh.current = request
-    tick(performance.now())
-    if (pose.current.intro < 1) startAudio()
+    frame = requestAnimationFrame(() => { frame = 0; request() })
     return () => {
       cancelAnimationFrame(frame)
       silence.current?.()
@@ -174,7 +187,8 @@ function Model({ resume, launch, skipIntro }: { resume: boolean; launch: Launch;
       activity.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       reduced.removeEventListener('change', motionPreference)
-      scene.dispose()
+      cancelAnimationFrame(audioFrame)
+      scene?.dispose()
     }
   }, [reduced])
   useEffect(() => {

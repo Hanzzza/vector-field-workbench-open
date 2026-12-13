@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Hanzzza
+# SPDX-License-Identifier: GPL-3.0-only
 """Reproducible Web release and verification. Run from the application root."""
 import argparse
 from hashlib import sha256
@@ -7,8 +9,9 @@ import re
 from urllib.request import urlopen
 from xml.etree import ElementTree
 import zipfile
+from windows_package import launchers
 
-VERSION = '0.8.0'
+VERSION = '0.8.1'
 OUT = Path('artifacts')
 PROOF = OUT / 'verification'
 DIST = Path('dist')
@@ -17,21 +20,22 @@ SOURCE = f'vector-field-workbench-source-{VERSION}.zip'
 SITE = OUT / f'vector-field-workbench-site-{VERSION}.zip'
 INTRO = f"""Vector Field Workbench / 向量场工作台 {VERSION}
 
-Extract the archive. With Python 3 installed, open a terminal in the folder containing dist.
-Run the python3 command below on macOS or Linux, or the py command on Windows.
-Keep port 8080 for this app. If it is in use, replace 8080 in the command and URL with a free port.
-Visit http://127.0.0.1:8080/ and click Open workbench. Wait for Offline ready before stopping the server (Ctrl+C).
-On smaller windows, hover over the status dot next to the name to read its status.
-If autoplay is blocked, choose Play with sound. Press Esc or choose Skip intro to stay on the home page. Bookmark http://127.0.0.1:8080/#workbench to go straight to the editor.
+Windows 10/11: Extract All, then double-click start-windows.bat. Keep the window open.
+The browser opens on this computer only. If blocked, see README.md or use the online app.
+macOS / Linux: In the folder containing dist, run the python3 command below, then open
+http://127.0.0.1:8080/#workbench . Wait for Offline ready before stopping the server.
+For instant access on a connected PC, install the app in Edge or Chrome from
+https://hanzzza.github.io/vector-field-workbench-open/#workbench .
 
-1. 解压完整目录。打开终端，进入包含 dist 的文件夹。
-2. 在 macOS 或 Linux 运行
+1. 选择「全部解压」。Windows 10/11 用户双击 start-windows.bat 即可进入工作台。
+   保持窗口开启。启动器会选择空闲端口。若被系统拦截，请参阅 README.zh-CN.md。
+2. macOS / Linux 用户可在包含 dist 的目录用 Python 3 启动
    python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
 
-   在装有 Python 的 Windows 运行
+   Windows 已装 Python 时，也可以手动运行
    py -m http.server 8080 --bind 127.0.0.1 --directory dist
 
-3. 在浏览器中访问 http://127.0.0.1:8080/ 。首次访问为英文，点右上角「中文」可切换并记住语言。
+3. 手动启动时，在浏览器中访问 http://127.0.0.1:8080/ 。首次访问为英文，点右上角「中文」可切换并记住语言。
    若浏览器拦截声音，点 Play with sound（有声重播）即可。点 Skip intro（跳过片头）或按 Esc 留在首页，向下滚动试用旋转场。
    点 Open workbench（进入工作台），或直接访问 http://127.0.0.1:8080/#workbench 。
    请将这个端口留给工作台。若 8080 已占用，把命令和网址里的 8080 一起换成其他空闲端口。
@@ -94,6 +98,8 @@ def schema():
 
 
 def static_checks():
+    assert len(launchers()) == 2
+    print('Windows launchers: ASCII batch, UTF-8 BOM PowerShell, loopback, MIME and CRLF verified.')
     assert not [p for p in Path('.').rglob('.git') if p != Path('.git')]
     assert read('package.json')['version'] == VERSION
     lock = read('package-lock.json')
@@ -126,7 +132,7 @@ def static_checks():
     assert sites >= 25
     assets = sorted((DIST / 'assets').glob('*.js'))
     workers = [p.name for p in assets if '.worker-' in p.name]
-    assert {w.split('-')[0] for w in workers} == {'sample.worker', 'sequence.worker', 'motion.worker'}
+    assert {w.split('-')[0] for w in workers} == {'sample.worker', 'sequence.worker', 'motion.worker', 'film.worker'}
     print('No dynamic code in', len(files), 'files including', len(assets), 'production chunks and', workers)
     print('Custom controls', sites, 'native controls 0')
     for target in ['src/render/svg.ts', 'src/render/light.ts', 'src/render/volume-export.ts']:
@@ -176,7 +182,7 @@ def check_zip(target, contents, pack):
     if pack:
         with zipfile.ZipFile(target, 'w') as z:
             for path, data in sorted(contents.items()):
-                entry = zipfile.ZipInfo(path, (2026, 12, 12, 0, 0, 0))
+                entry = zipfile.ZipInfo(path, (2026, 12, 13, 0, 0, 0))
                 entry.create_system = 3
                 entry.external_attr = 0o100644 << 16
                 z.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
@@ -201,12 +207,13 @@ def release(origin, pack):
     verify_source(DIST / SOURCE)
     print('Precache SHA-256 verified for', len(registered), 'assets.')
     contents = {**{'dist/' + k: v for k, v in assets.items()}, '使用说明.txt': INTRO.encode()}
+    contents.update(launchers())
     for k in ['README.md', 'README.zh-CN.md', 'docs/guide.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES.md']:
         contents[k] = Path(k).read_bytes()
     for scene in sorted(Path('docs/examples').glob('*.json')):
         contents[scene.as_posix()] = scene.read_bytes()
     for image in sorted(Path('docs/images').glob('*')):
-        if image.suffix in ('.svg', '.png'):
+        if image.suffix in ('.svg', '.png', '.webp'):
             contents[image.as_posix()] = image.read_bytes()
     sha = check_zip(ARCHIVE, contents, pack)
     check_zip(SITE, assets, pack)

@@ -54,3 +54,9 @@ If needed, choose a different preview port and pass its URL with `--origin` to b
 Publish the files from `artifacts/` with their SHA-256 sidecars. The **web** ZIP includes startup instructions, examples and the app. The **site** ZIP has `index.html` at its root for static hosting. The **source** ZIP matches the current Git commit. Both distributions include that source ZIP next to `legal.html`. Keep the download available alongside the build. Only runtime files and the license page are precached. Check that the source link downloads the matching ZIP after deployment.
 
 正式发布请使用独立且干净的 Git 仓库，先检查所有受版本控制的文件。上面的发行命令会将当前提交的全部文件打成源码包。部署时保留完整站点目录，确保「源码与许可」里的下载链接可用。
+
+## Startup and offline checks · 启动与离线验证
+
+After a production build, run `node scripts/bench-startup.mjs dist 3` with Playwright Chromium installed. This uses SwiftShader, 4× CPU throttling, a 1536 × 864 viewport at DPR 2 and a local server with a 160 ms response delay. The first interactive paint and first sampled workbench frame are browser timing proxies. Compare medians on the same host. Run `python scripts/test-windows.py` on Windows to exercise the packaged launcher.
+
+生产构建后，安装了 Playwright Chromium 即可用上面的命令复测。脚本在本地模拟软件渲染、高分屏、CPU 降速和每次响应 160 毫秒的网络延迟。首屏按钮出现与工作台首次采样为可操作性的近似指标，请在同一台机器上比较多轮中位数。在 Windows 上运行第二条命令可以验证发行包启动器。

@@ -1,3 +1,4 @@
+import { screenRatio } from '../render/screen-budget'
 import type { ParticleClock } from '../render/particle-clock'
 import { useLanguage } from '../platform/locale'
 import { ui, displayName } from '../platform/messages'
@@ -130,7 +131,9 @@ export function FieldPanel({
       size.width,size.height])
   const dx = (drift?.offset ?? 0) * lightScale
   const light = useMemo(()=>sheet && shiftedLight(sheet,dx),[sheet,dx])
-  const [dpr, setDpr] = useState(window.devicePixelRatio || 1)
+  const [deviceRatio, setDpr] = useState(window.devicePixelRatio || 1)
+  const dpr = screenRatio(size.width, size.height, deviceRatio, 4_600_000)
+  const layerRatio = screenRatio(size.width, size.height, deviceRatio, navigator.hardwareConcurrency <= 4 ? 1_300_000 : 2_600_000)
   useLayoutEffect(() => {
     const target = canvas.current!
     function resize() {
@@ -141,14 +144,14 @@ export function FieldPanel({
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(target)
-    const media = matchMedia('(resolution: ' + dpr + 'dppx)')
+    const media = matchMedia('(resolution: ' + deviceRatio + 'dppx)')
     const resolution = () => setDpr(window.devicePixelRatio || 1)
     media.addEventListener('change', resolution)
     return () => {
       observer.disconnect()
       media.removeEventListener('change', resolution)
     }
-  }, [dpr])
+  }, [deviceRatio])
   const lastFrame = useRef<{ field: typeof geometry; camera: Camera } | null>(null)
   useLayoutEffect(() => {
     const target = canvas.current!
@@ -482,7 +485,7 @@ export function FieldPanel({
             scheduleBounds()
           }}
         />
-        {sheet && <LightLayer playing={history.snapshot().settings.playing} time={environment?.time} dx={dx} fig={fig} canvas={tracerCanvas} options={animation} phase={phase} scene={sheet} dpr={dpr} />}
+        {sheet && <LightLayer playing={history.snapshot().settings.playing} time={environment?.time} dx={dx} fig={fig} canvas={tracerCanvas} options={animation} phase={phase} scene={sheet} dpr={layerRatio} />}
         {animation.plane && !luminous && size.width > 0 && (
           <TracerLayer
             particleClock={particleClock}
@@ -495,7 +498,7 @@ export function FieldPanel({
             batch={batch}
             options={animation}
             canvas={tracerCanvas}
-            dpr={dpr}
+            dpr={layerRatio}
           />
         )}
         {size.width > 0 &&

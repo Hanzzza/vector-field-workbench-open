@@ -8,7 +8,11 @@
 
 ## 直接使用 Web 版
 
-在本项目的 GitHub Releases 页面选择已发布版本，下载附件 `vector-field-workbench-web-0.8.0.zip`。如果还没有可下载的版本，可以直接[运行源码](#本地启动)。解压后，进入能看到 `dist` 和 `使用说明.txt` 的文件夹。安装了 Python 3 的电脑可从这个文件夹打开终端，启动本地服务。
+推荐[直接进入工作台](https://hanzzza.github.io/vector-field-workbench-open/#workbench)。Windows 10/11 用 Edge 或 Chrome 安装到桌面，等到「离线就绪」后就能断网使用。
+
+没有网络的电脑可以通过 U 盘接收 [Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.1/vector-field-workbench-web-0.8.1.zip)。选择「全部解压」，双击 `start-windows.bat`，浏览器会自动打开。使用期间保持启动窗口开启。查看[安装与常见问题](../README.zh-CN.md#快速开始)。
+
+已经装好 Python 3 且希望自行启动服务时，进入能看到 `dist` 的文件夹，打开终端。
 
 **macOS / Linux**
 
@@ -194,7 +198,7 @@ npm run test:e2e
 ```sh
 mkdir -p artifacts
 cp tests/fixtures/sequence-inputs.json artifacts/
-V8_EVIDENCE=artifacts node scripts/bench-v8/run.mjs repeat-0.8.0.json
+V8_EVIDENCE=artifacts node scripts/bench-v8/run.mjs repeat-0.8.1.json
 ```
 
 正式打包需要干净的 Git 仓库。运行 `npm run build:release` 后，发行构建会附上当前提交的源码 ZIP。普通开发构建不会归档仓库。完整步骤见[发行说明](../CONTRIBUTING.md#release)。
@@ -207,7 +211,7 @@ V8_EVIDENCE=artifacts node scripts/bench-v8/run.mjs repeat-0.8.0.json
 
 ## Tauri 2 桌面构建
 
-桌面壳位于 `src-tauri/`，Web 与桌面脚手架的版本均为 `0.8.0`，默认包标识为 `app.vectorfield.workbench`。Web 开发和 PWA 构建使用原 npm 锁文件。桌面 CLI 在下列命令中按版本单独调用。生产钩子执行 `npm run build` 并嵌入 `../dist`，开发钩子将 Vite 固定在 `127.0.0.1:1420`。桌面窗口只获授权调用 open/save 文件选择对话框，当前界面的导入和下载沿用 Web 文件控件。运行时的脚本、字体和 Worker 来自本地资源。桌面 CSS 允许编辑器注入样式。[配置参考](https://v2.tauri.app/reference/config/) · [对话框权限](https://v2.tauri.app/plugin/dialog/)
+桌面壳位于 `src-tauri/`，Web 与桌面脚手架的版本均为 `0.8.1`，默认包标识为 `app.vectorfield.workbench`。Web 开发和 PWA 构建使用原 npm 锁文件。桌面 CLI 在下列命令中按版本单独调用。生产钩子执行 `npm run build` 并嵌入 `../dist`，开发钩子将 Vite 固定在 `127.0.0.1:1420`。桌面窗口只获授权调用 open/save 文件选择对话框，当前界面的导入和下载沿用 Web 文件控件。运行时的脚本、字体和 Worker 来自本地资源。桌面 CSS 允许编辑器注入样式。[配置参考](https://v2.tauri.app/reference/config/) · [对话框权限](https://v2.tauri.app/plugin/dialog/)
 
 **桌面验证范围**　目前只分发 Web/PWA 版本。桌面配置、资源路径、图标及权限可单独核验。原生编译、公证、Windows 安装与 WebView 内的文件对话框、下载及离线启动需在对应构建机实测。桌面壳嵌入静态资源，浏览器中的“离线就绪”专指 PWA Service Worker 缓存。
 

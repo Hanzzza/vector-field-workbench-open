@@ -66,7 +66,10 @@ export function useOfflineStatus() {
       changed()
     }
     navigator.serviceWorker.addEventListener('controllerchange', changedController)
-    navigator.serviceWorker
+    let idle: number | undefined
+    function register() {
+      if (!live) return
+      navigator.serviceWorker
       .register(new URL('sw.js', document.baseURI), { updateViaCache: 'none' })
       .then((reg) => {
         if (!live) return
@@ -76,10 +79,18 @@ export function useOfflineStatus() {
         void check()
       })
       .catch(() => show('离线功能不可用'))
+    }
+    // Give the first visible controls and route chunks priority even on a cold visit.
+    const timer = window.setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(register, { timeout: 750 })
+      else register()
+    }, navigator.serviceWorker.controller ? 0 : 200)
     window.addEventListener('pageshow', check)
     window.addEventListener('offline', check)
     return () => {
       live = false
+      window.clearTimeout(timer)
+      if (idle !== undefined) window.cancelIdleCallback(idle)
       window.removeEventListener('pageshow', check)
       window.removeEventListener('offline', check)
       navigator.serviceWorker.removeEventListener('controllerchange', changedController)
