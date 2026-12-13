@@ -1,0 +1,35 @@
+/* The view-transition tree paints above normal popovers. This empty fixed
+   participant puts both strokes in that same tree, above the root images. */
+.vf-wave-crest {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  view-transition-name: vf-crest;
+}
+:root[data-theme-wave="dark"] { --crest-ink: 34 167 240 }
+:root[data-theme-wave="default"] { --crest-ink: 246 200 0 }
+:root[data-theme-wave="paper"] { --crest-ink: 48 54 60; --crest-glow: .08; --crest-alpha: .57 }
+:root[data-theme-wave]::view-transition,
+:root[data-theme-wave]::view-transition-group(*),
+:root[data-theme-wave]::view-transition-image-pair(*),
+:root[data-theme-wave]::view-transition-old(*),
+:root[data-theme-wave]::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+  pointer-events: none;
+}
+:root[data-theme-wave]::view-transition-group(root),
+:root[data-theme-wave]::view-transition-old(root) { z-index: 1 }
+:root[data-theme-wave]::view-transition-new(root) {
+  z-index: 2;
+  clip-path: inset(100%);
+}
+:root[data-theme-wave]::view-transition-group(vf-crest) {
+  z-index: 3;
+  clip-path: inset(100%);
+  background: rgb(var(--crest-ink) / var(--crest-glow, .16));
+}
+:root[data-theme-wave]::view-transition-new(vf-crest) {
+  clip-path: inset(100%);
+  background: rgb(var(--crest-ink) / var(--crest-alpha, .9));
+}

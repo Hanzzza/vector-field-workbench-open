@@ -1,0 +1,587 @@
+/* Shared axes for the masthead, inspector and stage. */
+main {
+  --rail-width: min(28.5vw, 354px);
+  --rail-pad: clamp(12px, 1.3vw, 19px);
+  --gutter: clamp(9px, 1vw, 14px);
+  --paper-edge: var(--line);
+  font-variant-numeric: tabular-nums;
+}
+main[data-theme=dark] { --well: #0f141b; --paper-edge: #333e4b; --data: #95dcff }
+main[data-theme=paper] { --well: white; --data: var(--ink); --muted: var(--ink) }
+.mast { padding-inline: var(--gutter); border-bottom: 1px solid var(--edge) }
+.mast-brand { min-width: calc(var(--rail-width) - var(--gutter)); justify-content: space-between; gap: 8px; padding-right: var(--rail-pad); margin-right: var(--gutter) }
+.mast-brand::after { height: 100%; background: var(--line) }
+.brand { gap: 8px }
+.brand .instrument-mark { width: 34px; height: 34px }
+.brand h1 { letter-spacing: -.025em; font-weight: 730 }
+.edition { font-size: 10px; align-self: center; margin-bottom: 0 }
+.offline { gap: 5px }
+.dimensions { border-radius: 2px; background: var(--well); border-color: var(--line) }
+.dimensions button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 3px 15px; color: var(--muted) }
+.dimensions button[aria-pressed=true] { color: var(--signal-ink); background: transparent }
+.dimensions svg, .switch-form svg, .formula-label svg, .mode-glyph { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
+.dimensions svg { width: 16px; height: 16px }
+.dimensions button:hover:not([aria-pressed=true]) { color: var(--ink) }
+.top-tools { padding-left: 0; margin-left: 10px }
+.top-tools::before { display: none }
+.top-tools .tactical-select:last-child { margin-left: auto }
+.top-tools .tactical-select:first-child { width: clamp(156px,14vw,202px) }
+.top-tools .tactical-select { min-height: 31px; background-color: var(--surface) }
+.shortcut-card { width: min(300px,90vw); max-height: calc(100dvh - 72px); overflow: auto }
+.shortcut-card .source-link { display: block; color: var(--ink); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 9px; font-size: 12px; text-underline-offset: 3px }
+.shortcut-card p { font-size: 12px; line-height: 1.65; margin-block: 8px }
+.shortcut-card p:first-of-type { border-top: 1px solid var(--line); padding-top: 8px }
+.mast-actions .share-button { min-height: 30px }
+.workspace:not(.collapsed) { grid-template-columns: var(--rail-width) minmax(0,1fr) }
+.columns { overflow-anchor: none; border-right: 1px solid var(--edge) }
+.rail-nav { height: 44px; padding: 0 10px; gap: 9px; z-index: 4 }
+.rail-tabs { height: 100% }
+.rail-tabs::after { height: 3px; pointer-events: none }
+.rail-nav .rail-tabs button { color: var(--muted); font-size: 13px; white-space: nowrap; padding: 0 4px; background: transparent }
+.rail-nav .rail-tabs button:is([aria-current],:hover) { color: var(--ink); background: var(--panel) }
+.rail-tabs button[aria-current] span { color: var(--ink); font-weight: 750 }
+.rail-nav .rail-stepper button { color: var(--muted); font-size: 17px; line-height: 1 }
+.rail-group {
+  grid-template-columns: minmax(0,1fr);
+  padding: 17px var(--rail-pad) 20px;
+  margin: 0 0 8px;
+  gap: 13px;
+  scroll-margin-top: 44px;
+  border: solid var(--line);
+  border-width: 1px 0;
+  border-radius: 0;
+}
+#rail-0 { border-top: none }
+.group-heading { display: grid; grid-template-columns: 1fr auto; row-gap: 4px; padding: 0; border: 0 }
+.group-heading small { font-size: 10px; letter-spacing: .11em; line-height: 13px; color: var(--muted) }
+.group-heading small::before { content: none }
+.group-heading h2 { font-size: 19px; letter-spacing: -.03em; grid-column: 1; line-height: 1.3 }
+.group-heading .switch-form {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 5px;
+  grid-area: 1 / 2 / 3 / 3;
+  border-color: var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 26px;
+  padding: 2px 7px;
+}
+.switch-form svg { height: 14px; width: 14px }
+.rail-group .mode:empty { display: none }
+.model-band { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); border-radius: 2px }
+.model-band label { display: block; min-width: 0; color: var(--muted); background: var(--panel); padding: 6px 9px 3px; font-size: 10.5px; cursor: pointer }
+.model-band label .tactical-select {
+  display: flex;
+  width: 100%;
+  min-height: 24px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  gap: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 615;
+}
+.model-band label:is(:hover,:focus-within) { background: var(--well); box-shadow: inset 0 -2px var(--active-track) }
+.model-band label .tactical-select:hover { background: transparent }
+.rail-group .model-controls small { color: var(--data); font-size: 12px }
+
+/* Equations share the same baseline with the source dialect.
+   Each preview belongs to its input, including when multiple lines wrap. */
+#rail-0 > [data-source]:not([data-source=definitions]) {
+  --lhs: 41px;
+  display: grid;
+  gap: 2px 0;
+  grid-template-columns: var(--lhs) minmax(0,1fr) 70px;
+  align-items: start;
+  padding: 0;
+  border: 0;
+}
+#rail-0 > section[data-source=potential]:not([hidden]) { --lhs: 46px }
+[data-source]:not([data-source=definitions]) .section-heading { display: contents }
+[data-source]:not([data-source=definitions]) .section-heading h2 {
+  grid-area: 1 / 1 / 2 / 2;
+  position: relative;
+  height: 40px;
+  font: italic 600 26px/40px Georgia, 'Times New Roman', serif;
+  text-align: left;
+}
+[data-source]:not([data-source=definitions]) h2::after { content: '='; position: absolute; font: 400 16px/40px var(--mono); right: 8px; color: var(--muted) }
+[data-source] h2 small { position: absolute; clip-path: inset(50%); white-space: nowrap; height: 1px; width: 1px; overflow: hidden }
+[data-source]:not([data-source=definitions]) .source-slot { grid-area: 1 / 2; min-width: 0 }
+[data-source]:not([data-source=definitions]) .section-heading .tactical-select {
+  grid-area: 1 / 3;
+  height: 100%;
+  min-height: 40px;
+  padding: 2px 8px;
+  border-radius: 0 2px 2px 0;
+  border: 1px solid var(--edge);
+  border-left: 0;
+  font-weight: 500;
+  background: var(--panel);
+  color: var(--muted);
+}
+[data-source]:not([data-source=definitions]) .source-editor {
+  margin: 0;
+  border-radius: 2px 0 0 2px;
+  border: 1px solid var(--edge);
+  min-height: 40px;
+}
+[data-source]:not([data-source=definitions]) .cm-content {
+  padding-block: 6px;
+  font: 500 16px/24px var(--mono);
+  min-height: 38px;
+}
+[data-source] .cm-line { padding-inline: 11px !important }
+[data-source]:not([data-source=definitions]) > :is(.formula,.diagnostic,button,small) { grid-column: 2 / -1 }
+.formula { min-width: 0; min-height: 34px; margin-top: 0; column-gap: 2px; align-items: center }
+.formula > .math-slot { min-width: 0; padding-inline-start: 5px }
+.formula[data-editing=false] .math-slot { background: transparent; box-shadow: none }
+.formula[data-editing=true] { padding-block: 4px }
+.formula[data-editing=true] .math-slot { border: 1px solid var(--edge) }
+.formula-label button { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; opacity: 1; min-height: 25px }
+.formula-label button > span { color: inherit; font: inherit }
+#rail-0 [data-source] .formula[data-fit] { grid-column: 1/-1 }
+.formula[data-fit] .formula-label button { padding-inline: 5px }
+.formula[data-fit] .formula-label button > span { display: none }
+.formula[data-fit] .math-slot { padding-left: 0 }
+#rail-0 .formula:is([data-fit=compact],[data-fit=scroll]) math-field { font-size: 15.5px }
+.formula[data-fit=scroll] math-field::part(content) { scrollbar-width: thin; overflow-x: auto }
+.formula[data-editing=true] .math-slot { flex-basis: 100% !important }
+.formula[data-editing=true] .formula-label button+button { margin-left: 3px }
+.formula-label svg { width: 13px; height: 13px }
+.formula-label button:enabled:hover { color: var(--ink) }
+.formula math-field { font-size: 18px }
+.formula math-field::part(container) { min-width: 0; padding-block: 0 }
+[data-source] .diagnostic { grid-column: 1 / -1 !important; margin-top: 6px; line-height: 1.5; min-width: 0; overflow-wrap: anywhere }
+.diagnostic > button { min-height: 28px }
+[data-source=definitions] .source-slot[data-placeholder]:not(:focus-within)::before {
+  content: attr(data-placeholder);
+  transform: none;
+  position: absolute;
+  background: none;
+  inset: 0 8px;
+  width: auto;
+  display: flex;
+  align-items: center;
+  font: 11px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+#rail-0 > [data-source=definitions] { padding-top: 13px }
+#rail-0 > .parameter-bank {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+}
+.parameter-bank > :not(h2,.declare) { grid-column: 1 / -1 }
+.parameter-bank .declare { margin: 0; flex-wrap: nowrap; gap: 6px; min-width: 0 }
+.declare input { width: 40px; min-width: 0; flex: 1 }
+.parameter-bank .declare button { white-space: nowrap }
+.parameter-bank .parameter { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--line) }
+#rail-0 :is(.parameter-bank,[data-source=definitions]) h2 { font-size: 13px; font-weight: 600 }
+.parameter label { overflow-wrap: anywhere }
+.workspace[data-rail-mode=focus] [data-source]:not([data-source=definitions]) .cm-content { min-height: 48px; font-size: 18px; padding-block: 11px }
+.workspace[data-rail-mode=focus] .columns { box-shadow: 8px 0 28px #080c1826 }
+.workspace[data-rail-mode=focus] .rail-group { padding-inline: 26px }
+.workspace[data-rail-mode=focus] .formula math-field { font-size: 21px }
+
+/* The four primary display controls are pictograms of the actual output. */
+.display-modes { border: 1px solid var(--edge); background: var(--well); padding: 3px; margin: 0 0 6px }
+.display-modes::before { inset: 3px auto 3px 3px; width: calc((100% - 6px)/4); clip-path: var(--cut) }
+.rail-group .display-modes label { height: 55px; font-weight: 520; font-size: 12px }
+.display-modes span { display: grid; justify-items: center; gap: 4px; line-height: 1.25 }
+.mode-glyph { width: 30px; height: 20px; stroke-width: 1.45 }
+.display-modes label:hover input:not(:checked) + span { color: var(--ink) }
+.rail-group .quick-density { margin: 2px 0 4px; font-weight: 550 }
+.rail-group .reading { color: var(--data); font-size: 11px; font-variant-numeric: tabular-nums }
+.rail-group details { margin: 0; padding: 0; border: 0; min-width: 0 }
+.rail-group details[data-slide] { overflow: clip; will-change: height }
+.rail-group details > summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  position: relative;
+  min-height: 36px;
+  padding: 7px 22px 7px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 570;
+  color: var(--ink);
+  transition: background 180ms var(--travel);
+}
+.rail-group details > summary::after { right: 9px; transform: rotate(45deg); transition: transform 180ms var(--travel) }
+.rail-group details[open]:not([data-slide=close]) > summary::after { transform: rotate(135deg) }
+.rail-group details[open]:not([data-slide=close]) > summary { background: var(--panel); box-shadow: inset 2px 0 var(--active-track) }
+.rail-group details > summary:hover { background: var(--well) }
+main[data-theme=dark] .rail-group { box-shadow: inset 0 1px 0 #ffffff0a, 0 1px 3px #0003 }
+main[data-theme=dark] :is(input:not([type]),input[type=text],input[type=number],textarea,.source-editor,.formula[data-editing=true] .math-slot) { box-shadow: inset 0 2px 4px #0005, 0 1px 0 #ffffff0a }
+main[data-theme=dark] .rail-group :is(.source-editor,.tactical-select,.number-slot,input,summary):hover { border-color: #7f9bb6; box-shadow: 0 0 0 1px #7ebcf523, 0 0 8px #64ccfa12 }
+main[data-theme=dark] .dimensions button[aria-pressed=true] { color: #111316 }
+main[data-theme=paper] :is(.rail-group,.columns) { clip-path: none; box-shadow: none }
+main[data-theme=paper] .rail-group .reading { color: var(--ink) }
+main[data-theme=paper] .rail-group label:has(input[type=range]:is(:active,:focus-visible)) .reading { background: #171717; color: white }
+
+/* One telemetry line. View controls are rendered by the current dimension. */
+.samples { padding: 0 var(--gutter) 6px; background: var(--panel); container: stage / inline-size }
+.hud-main { height: 44px; border: 0; padding: 0; gap: 12px }
+.hud-index { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; letter-spacing: 0; font-size: 12px; line-height: 1.2; color: var(--muted) }
+.hud-index b { font: 650 12px/1 var(--mono); padding: 5px 7px; background: var(--ink); color: var(--surface); clip-path: polygon(0 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%) }
+.hud-index span { font: 550 12px/1.2 -apple-system, "PingFang SC", sans-serif }
+/* A 40px rail with its own scroll axis. Nothing here is keyed by a
+   sampling revision. Expanded notation goes into the browser top layer. */
+.hud-main .snapshot {
+  flex: 1 1 0; position: relative; display: flex; align-items: center;
+  height: 40px; border: 0; padding: 0 0 0 12px; background: transparent; border-radius: 0;
+  color: var(--ink); font: 12px/20px var(--mono); border-left: 1px solid var(--edge);
+}
+.hud-main .snapshot .stale-label { flex: none; margin-right: 7px; font: 550 11px/1.25 system-ui }
+.stage-formula { display: flex; align-items: center; min-width: 0; width: 100%; gap: 8px; height: 100% }
+.hud-main .snapshot .equation-rail {
+  position:relative; min-width: 0; max-width: 100%; display:flex; align-items:center;
+  height:100%; font-size: 18px; font-weight:400; line-height:1; color:var(--ink);
+  overflow:auto hidden; white-space:nowrap; scrollbar-width:none; overscroll-behavior-inline:contain;
+}
+.equation-rail::-webkit-scrollbar {display:none}
+.equation-rail:focus-visible { outline-offset:-1px }
+.equation-rail[data-fade=tail] { mask-image: linear-gradient(to left,transparent,#000 18px) }
+.equation-rail[data-fade=head] { mask-image: linear-gradient(to right,transparent,#000 18px) }
+.equation-rail[data-fade=both] { mask-image: linear-gradient(to right,transparent,#000 18px,#000 calc(100% - 18px), transparent) }
+.stage-math { display:inline-flex; flex:none; align-items:center; width:max-content; line-height:1; white-space:nowrap; color:inherit; font-weight:400; letter-spacing:normal; font-variant-numeric:normal; padding-inline:1px }
+.stage-math .ML__latex { white-space:nowrap }
+.stage-formula .definition-count {
+  display:inline-flex; align-items:center; gap:4px; flex:none; min-width:22px; min-height:22px;
+  border:1px solid var(--edge); background:var(--well); color:var(--ink); padding:3px 5px; border-radius:2px;
+  font:550 11px/1.1 system-ui; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.equation-rail[data-fade=none]:not([data-compact=true]) + .definition-count:has(>svg:only-child) { display:none }
+.stage-formula:has(.formula-sheet:popover-open) button.definition-count,
+.stage-formula button.definition-count:hover { color:var(--ink); border-color:var(--muted); background:var(--panel) }
+.formula-sheet {
+  position:fixed; inset:auto; margin:0; width:min(90vw,600px); max-height:min(68vh,calc(100dvh - 146px));
+  box-sizing:border-box; padding:0 16px 10px; background:var(--panel); color:var(--ink);
+  border:1px solid var(--edge); border-top:2px solid var(--ink); box-shadow:0 12px 35px #0a142429;
+  white-space:normal; overflow:auto; overscroll-behavior:contain;
+}
+.formula-sheet header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:9px 0 3px }
+.formula-sheet header strong,.formula-sheet h3 { font:620 12px/1.5 system-ui; color:var(--data); margin:0 }
+.formula-sheet h3 { border-top:1px solid var(--edge); margin-top:5px; padding-top:10px }
+.formula-sheet header button { min-height:22px; padding:0; width:22px; font:18px/1 system-ui; color:var(--ink) }
+.formula-sheet .math-row { display:flex; align-items:center; white-space:nowrap; overflow:auto; font-size:20px; padding:9px 0; scrollbar-width:thin }
+.formula-sheet .math-row+.math-row { border-top:1px dashed var(--edge) }
+@media (prefers-reduced-motion:no-preference) {
+  main:not([data-theme=paper]) .formula-sheet:popover-open {animation: notation-in .16s var(--travel)}
+  @keyframes notation-in {from{opacity:0; transform:translateY(-5px)}}
+}
+.hud-tools { margin-left: auto; flex: none }
+.hud-tools .view-tools { margin: 0; gap: 0; flex-wrap: nowrap }
+.hud-tools .view-tools .view-context span { display: inline-block; border: 0; padding: 0 10px 0 0; color: var(--ink); font-size: 12px }
+.hud-tools .view-tools button { white-space: nowrap; min-width: 28px; min-height: 26px; padding: 2px 9px; border-color: var(--edge); font-variant-numeric: tabular-nums }
+.hud-tools .view-tools button:first-child { border-radius: 2px 0 0 2px }
+.hud-tools .view-tools button:last-child { border-radius: 0 2px 2px 0 }
+.hud-sampling { display: grid; grid-template-columns: auto auto; gap: 2px 9px; margin: 0; border-left: 1px solid var(--edge); padding-left: 12px; line-height: 1.25 }
+.hud-sampling>p { min-width: 6.3em; grid-area: 1 / 2 / 3 / 3; font-size: 11px; color: var(--data); font-weight: 550; gap: 6px }
+.hud-sampling>p::before { flex: none; border-radius: 1px; width: 6px; height: 6px }
+.samples .hud-sampling dl { padding: 0; border: none; gap: 7px }
+.samples .hud-sampling :is(dt,dd) { font: 10px/1.2 var(--mono) }
+.hud-sampling dd { color: var(--ink); min-width: 4ch; text-align:right }
+.hud-timeline { height: 37px; padding: 0 0 8px; border: 0 }
+.hud-timeline output { font-variant-numeric: tabular-nums; width: 11ch; flex:none; text-align:left }
+.hud-timeline button { white-space: nowrap }
+.hud-timeline button:first-child { min-width: 67px }
+.hud-timeline .tactical-select { flex: none }
+.plot,.volume-plot { outline-color: var(--edge); isolation: isolate }
+.plot::after,.volume-plot::after { --reticle: linear-gradient(var(--muted),var(--muted)); opacity: .85 }
+.plot::before,.volume-plot::before { inset: 0 auto auto 0; height: 2px; width: 8px; z-index: 3 }
+.probe-vector { overflow: hidden; pointer-events: none; position: absolute; z-index: 1; stroke: var(--ink); fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round }
+.probe-vector .sight-halo { stroke: var(--surface); stroke-width: 4px }
+.probe-vector circle { fill: var(--signal); stroke-width: 1.7 }
+.probe-vector .probe-arrow { stroke-width: 2.5 }
+.probe-vector .probe-arrow .sight-halo { stroke-width: 5.5 }
+.probe-vector[data-invalid=true] { stroke: var(--danger) }
+main[data-theme=paper] .probe-vector circle { fill: white }
+main[data-theme=paper] :is(.hud-index b,.display-modes)::before, main[data-theme=paper] .hud-index b { clip-path: none }
+main[data-theme=dark] .samples { background: var(--bg) }
+main[data-theme=dark] :is(.plot,.volume-plot) { outline-color: var(--paper-edge) }
+
+/* A fixed footprint keeps the rendering resolution independent of values,
+   pinning, copy feedback and transient explanations. */
+.probe {
+  --slots: 3;
+  --derivatives: 2;
+  position: relative;
+  display: grid;
+  grid-template-columns: 62px minmax(218px,26%) minmax(0,1.55fr) minmax(0,1fr);
+  gap: 0 12px;
+  height: 56px;
+  min-height: 0;
+  margin: 7px 0 0;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-left-width: 2px;
+  align-items: center;
+}
+.probe-space { --slots: 4; --derivatives: 4; grid-template-columns: 77px minmax(337px,32.5%) minmax(0,1.06fr) minmax(0,1fr); gap: 0 8px }
+.probe .section-heading { align-content: center; gap: 2px; white-space: nowrap }
+.probe .section-heading h3 { font-size: 13px; font-weight: 650 }
+.probe .section-heading small { font-size: 10.5px; color: var(--muted) }
+.probe .unpin { font-size: 11px; line-height: 1.2; padding: 0; min-height: 16px; text-align: left; border: 0; color: var(--data) }
+.probe > :is(form,.probe-reading,.probe-analysis) { padding-left: 12px; border-left-color: var(--line); min-width: 0 }
+.probe form { display: flex; flex-wrap: nowrap; gap: 6px; font-variant-numeric: tabular-nums }
+.probe .coord-slot { flex: 1; min-width: 0 }
+.probe .coord-slot b { font-size: 11px; padding-inline: 6px; color: var(--data) }
+.probe .coord-number { min-width: 0; display: grid; flex: 1; grid-template-columns: minmax(0,1fr); align-items: center }
+.probe .coord-number > * { grid-area: 1/1; width: 100%; font: 12px var(--mono); font-variant-numeric: tabular-nums; padding: 0 5px }
+.probe .coord-slot input { height: 28px; text-overflow: ellipsis }
+.probe .coord-number span { pointer-events: none }
+.probe .coord-number span[data-wide=true] { font-size: 10.5px; letter-spacing: -.04em }
+.probe .coord-number input:not(:focus):has(+ span),.probe .coord-number input:focus + span { opacity: 0 }
+.probe-space .section-heading small { white-space: normal; line-height: 1.25 }
+.probe form button { min-height: 30px; padding-inline: 10px; font-size: 12px; white-space: nowrap }
+.probe-reading { min-width: 0; display: flex; gap: 3px }
+.probe .probe-reading output,.probe [data-testid=derivatives] { min-width: 0; display: grid; grid-template-columns: repeat(var(--slots),minmax(0,1fr)); align-items: center; gap: 5px; color: var(--ink); line-height: 1.25; overflow-wrap: normal }
+.probe .copy-reading { flex: none; align-self: center; width: 25px; height: 27px; padding: 5px; color: var(--muted); border: 1px solid var(--line) }
+.probe .probe-analysis { display: flex; align-items: center; gap: 4px; min-width: 0 }
+.probe [data-testid=derivatives] { grid-template-columns: repeat(var(--derivatives),minmax(0,1fr)); flex: 1 }
+.probe-metric { position: relative; display: grid; gap: 4px; font: 560 13px/16px var(--mono); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums }
+.metric-label { color: var(--data); font: 500 11px/14px var(--mono); letter-spacing: -.015em }
+.metric-label::before { content: attr(data-symbol) }
+.metric-label[data-axis]::after { content: attr(data-axis); font-size: 10px; position: relative; top: 2px }
+.probe-space .probe-metric { font-size: 12px }
+.probe-space .metric-label { font-size: 10.5px }
+.hud-sampling dd[data-invalid=true] { color: var(--danger); font-weight: bold }
+.probe-metric[data-wide=true] { font-size: 11px; letter-spacing: -.04em }
+.probe [data-testid=probe-status]:not([data-error=true]) { width: 24px; font-size: 11px; color: var(--muted); white-space: nowrap }
+.probe [data-error=true],.probe .probe-issue { grid-column: 1/-1; color: var(--danger); font: 11px/1.4 var(--mono); white-space: normal; overflow-wrap: anywhere }
+.probe > :is([role=alert],[role=status]):not(:empty),.probe > [data-testid=probe3-parts] {
+  background: var(--surface);
+  padding: 5px 9px;
+  border: 1px solid var(--edge);
+  position: absolute;
+  left: -1px;
+  bottom: calc(100% + 7px);
+  z-index: 2;
+  max-width: 100%;
+  grid-area: auto;
+}
+.probe > [role=status]:not(:empty) { left: auto; right: 0 }
+.probe .readout-fallback { width: 230px }
+.probe .readout-fallback textarea { width: 100%; resize: vertical }
+.samples > p { font-size: 12px; color: var(--danger); overflow-wrap: anywhere }
+@media (min-width:801px) {
+  .samples { --time: 0px; --foot: 56px }
+  .samples:has(.hud-timeline) { --time: 37px }
+  .samples :is(.plot-measure, .field-panel .plot canvas, .volume-plot),
+  .samples:has(.hud-timeline) :is(.plot-measure, .field-panel .plot canvas, .volume-plot) {
+    height: clamp(246px,calc(100dvh - 52px - 44px - 7px - var(--foot) - var(--time) - 6px),1600px);
+  }
+}
+@container stage (min-width: 1050px) {
+  .probe-space form { padding-left: 8px; gap: 4px }
+  .probe-space form button { padding-inline: 7px; font-size: 11px }
+  .probe-space .coord-slot b { padding-inline: 3px }
+  .probe-space .coord-number > * { font-size: 11px; padding-inline: 3px }
+  .probe-space .coord-number span[data-wide=true] { font-size: 10px; letter-spacing: -.06em }
+  .probe-space .probe-metric[data-wide=true] { font-size: 10px; letter-spacing: -.06em }
+}
+/* Reserve a full signed five-digit mantissa and a three-digit exponent in
+   every readout column. Break at the stage width, even with the rail hidden. */
+@container stage (min-width: 1050px) and (max-width: 1209.99px) {
+  .probe-space { grid-template-columns: 69px 331px minmax(0,1.06fr) minmax(0,1fr); gap: 6px; padding-inline: 7px }
+  .probe-space > :is(.probe-analysis,.probe-reading) { padding-left: 6px }
+  .probe-space [data-testid=probe-status]:not([data-error=true]) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px }
+  .probe-space :is([data-testid=derivatives],.probe-reading output) { gap: 4px }
+}
+@container stage (max-width: 945px) {
+  .hud-main { gap: 8px }
+  .hud-sampling { padding-left: 8px; gap: 3px }
+  .hud-sampling .sample-kind, .snapshot small { display: none }
+  .hud-sampling { grid-template-columns: auto; align-items: center }
+  .hud-sampling>p { grid-area: 1/2/3/3; margin-left: 5px; font-size: 10.5px }
+  .hud-sampling>[data-testid=sample-grid] { grid-area: 1/1; font-size: 10px }
+  .samples .hud-sampling dl { grid-area: 2/1 }
+  .hud-main .snapshot { padding-left: 8px }
+  .hud-main .snapshot .equation-rail { font-size: 16px }
+  .hud-index span { font-size: 11px }
+  .hud-tools .view-tools .view-context span { font-size: 11px; padding-right: 6px }
+  .hud-tools .view-tools button { padding-inline: 6px }
+  .probe { column-gap: 6px; padding-inline: 7px; grid-template-columns: 53px minmax(229px,31%) minmax(0,1.6fr) minmax(0,1fr) }
+  .probe > :is(form,.probe-reading,.probe-analysis) { padding-left: 6px }
+  .probe form { gap: 4px }
+  .probe .coord-number > * { font-size: 11px; padding-inline: 3px }
+  .probe .coord-number span[data-wide=true] { font-size: 10px; letter-spacing: -.055em }
+  .probe .probe-metric[data-wide=true] { font-size: 10px; letter-spacing: -.06em }
+  .probe-space .metric-label { font-size: 10px }
+  .probe .coord-slot b { font-size: 10px; padding-inline: 3px }
+  .probe form button { padding-inline: 7px; font-size: 11px }
+  .probe-metric { font-size: 12px }
+  .probe [data-testid=probe-status]:not([data-error=true]) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px }
+}
+@container stage (max-width: 1049.99px) {
+  .probe-space [data-testid=probe-status]:not([data-error=true]) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px }
+  .probe-space { padding: 4px 9px; height: 79px; gap: 3px 9px; grid-template-columns: 80px minmax(0,1.1fr) minmax(0,1fr); grid-template-rows: 32px 1fr }
+  .probe-space .section-heading { grid-area: 1/1/3/2; gap: 4px }
+  .probe-space form { grid-area: 1/2/2/4; border: 0; padding: 0 }
+  .probe-space .probe-reading { grid-area: 2/2; border: 0; padding: 0 }
+  .probe-space .probe-analysis { grid-area: 2/3; padding-left: 8px }
+  .volume-panel { --foot: 79px }
+}
+.zoom-caption { font-weight:inherit }
+@container stage (max-width: 800px) {
+  .hud-main { gap: 6px }
+  .stage-formula { gap:5px }
+  .stage-formula .definition-count { gap:2px; padding:3px 4px }
+  .hud-main :is(.zoom-caption,.measure-word) { display:none }
+  .hud-sampling { grid-template-columns: auto }
+  .hud-sampling>p { grid-area: 1/1/2/-1; margin: 0 }
+  .hud-sampling>[data-testid=sample-grid] { grid-area: 2/1 }
+  .samples .hud-sampling dl { grid-area: 2/2; border-left: 1px solid var(--line); padding-left: 5px }
+  .samples .hud-sampling dl div:first-child { display:none }
+  .probe .section-heading { white-space: normal }
+  .probe:not(.probe-space) { grid-template-columns: 52px 229px minmax(0,1.65fr) minmax(0,1fr); column-gap: 4px; padding-inline: 6px }
+  .probe-space { grid-template-columns: 67px minmax(0,1.08fr) minmax(0,1fr); column-gap: 7px; padding-inline: 6px }
+  .probe-space .probe-analysis { padding-left: 6px }
+  .probe :is([data-testid=derivatives],.probe-reading output) { gap: 4px }
+}
+@media (min-width: 801px) {
+  @container stage (max-width: 709px) {
+    .probe:not(.probe-space) { height: 79px; grid-template-columns: 66px minmax(0,1.6fr) minmax(0,1fr); grid-template-rows: 32px 1fr; gap: 3px 8px; padding-block: 4px }
+    .probe:not(.probe-space) .section-heading { grid-area: 1/1/3/2 }
+    .probe:not(.probe-space) form { grid-area: 1/2/2/4; padding: 0; border: 0 }
+    .probe:not(.probe-space) .probe-reading { grid-area: 2/2; padding: 0; border: 0 }
+    .probe:not(.probe-space) .probe-analysis { grid-area: 2/3 }
+    .field-panel { --foot: 79px }
+    .probe-space { grid-template-columns: 67px minmax(0,1fr); grid-template-rows: 32px 1fr 1fr; height: 119px }
+    .probe-space .section-heading { grid-area: 1/1/4/2 }
+    .probe-space form { grid-area: 1/2 }
+    .probe-space .probe-reading { grid-area: 2/2 }
+    .probe-space .probe-analysis { grid-area: 3/2; padding: 0; border: 0 }
+    .volume-panel { --foot: 119px }
+  }
+}
+@container stage (max-width: 670px) {
+  .hud-index span { display: none }
+  .probe { column-gap: 5px }
+  .probe-metric, .probe-space .probe-metric { font-size: 11px }
+}
+@media(min-width:801px) and (max-width:1180px) {
+  .edition { display: inline }
+  .mast-brand { gap: 6px; padding-right: 10px }
+  .brand { gap: 5px }
+  .brand h1 { font-size: 16px }
+  .mast-actions { gap: 5px }
+  .mast-actions .share-button { padding-inline: 9px }
+  .dimensions button { padding-inline: 10px }
+  .top-tools { margin-left: 7px; margin-right: 7px; padding-right: 7px; gap: 7px }
+  .rail-nav { gap: 4px; padding-inline: 6px }
+  .rail-nav .rail-tabs button { font-size: 12px; gap: 3px; padding: 0 }
+  .rail-group { padding-block: 15px }
+  .workspace:not([data-rail-mode=focus]) #rail-0 > [data-source]:not([data-source=definitions]) { grid-template-columns: var(--lhs) minmax(0,1fr) 55px }
+  .workspace:not([data-rail-mode=focus]) [data-source]:not([data-source=definitions]) .section-heading .tactical-select { gap: 4px; font-size: 11px; padding-inline: 5px }
+  .workspace:not([data-rail-mode=focus]) [data-source]:not([data-source=definitions]) .cm-content { font-size: 14.5px }
+  .workspace:not([data-rail-mode=focus]) [data-source] .cm-line { padding-inline: 6px !important }
+  .model-band label { padding-inline: 5px }
+  .rail-group .display-modes label { font-size: 11.5px }
+  [data-source=definitions] .source-slot[data-placeholder]:not(:focus-within)::before { font-size: 10.5px }
+}
+@media(min-width:801px) and (max-width:960px) {
+  main .workspace { --rail-width: 270px }
+  .mast-brand { min-width: 0; padding-right: 8px; margin-right: 8px }
+  .edition,.dimensions svg { display: none }
+  .top-tools .tactical-select:first-child { width: 106px }
+  .dimensions button { padding-inline: 7px }
+  .offline { font-size: 10px }
+}
+@media(max-width:800px) {
+  .mast-brand { min-width: 0; padding: 0; margin-right: 8px }
+  .mast { padding: 6px }
+  .dimensions button { padding-inline: 8px }
+  .top-tools { margin: 0; gap: 5px }
+  .hud-main { height: auto; min-height: 48px; gap: 6px; padding-block: 6px }
+  .hud-tools .view-tools button { padding-inline: 5px }
+  .hud-timeline { height: auto; flex-wrap: wrap; gap: 5px }
+  .probe,.probe-space { height: auto; grid-template-columns: auto 1fr; grid-template-rows: auto; gap: 9px; padding: 9px 6px }
+  .probe .section-heading,.probe form { grid-area: auto }
+  .probe .probe-reading,.probe .probe-analysis { grid-column: 1/-1; border: 0; grid-row: auto }
+  .probe-space .probe-metric { font-size: 11px }
+}
+@media(max-width:600px) {
+  .edition,.dimensions svg { display: none }
+  .mast-brand { gap: 6px }
+  .mast-actions { margin-left: auto }
+  .hud-main .snapshot { flex-basis: 50% }
+  .hud-main .hud-tools { margin-left: 0 }
+  .hud-timeline input[type=range] { min-width: 70px }
+  .samples { padding-inline: 8px }
+  .probe .coord-slot b { padding-inline: 2px }
+  .probe form { padding-left: 4px }
+  .probe .coord-number > * { padding-inline: 3px; font-size: 11px }
+  .probe-space .probe-reading,.probe-space .probe-analysis { padding: 0 }
+  .workspace[data-rail-mode=focus] .rail-group { padding-inline: 10px }
+  .workspace[data-rail-mode=focus] .rail-focus-label { display: none }
+  .rail-nav { gap: 4px; padding-inline: 5px }
+}
+
+/* Grouped catalog. A real field preview changes only inside this popup. */
+.preset-menu {
+  display: grid;
+  grid-template-columns: 338px 222px;
+  width: min(560px, calc(100vw - 16px));
+  border-radius: 0;
+  border-top: 2px solid var(--ink);
+  box-shadow: 0 12px 34px #080f1a2d,0 2px 8px #080f1a1a;
+}
+.preset-menu .menu-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 5px 9px 9px }
+.preset-menu .menu-heading { border: 0; border-bottom: 1px solid var(--line); color: var(--muted); padding: 10px 8px 7px; font: 550 11px var(--mono); margin-bottom: 3px }
+.preset-menu [role=group]+[role=group] { margin-top: 5px }
+.preset-menu [role=option] { padding: 5px 16px 5px 8px; min-height: 29px; font-size: 12.5px; letter-spacing: .015em }
+.preset-menu [aria-selected=true]::after { right: 6px }
+.preset-menu [data-active=true] { font-weight: 650 }
+.preset-menu .menu-rail { background: color-mix(in srgb,var(--active-track) 21%,var(--panel)); border-left: 3px solid var(--active-track) }
+.preset-preview { min-width: 0; padding: 15px 13px; background: var(--panel); border-left: 1px solid var(--line); color: var(--ink) }
+.preview-meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 11px var(--mono) }
+.preview-meta b { font-size: 11px; color: var(--surface); background: var(--ink); padding: 3px 5px; line-height: 1 }
+.preview-meta span { margin-left: auto }
+.preset-preview strong { display: block; font-size: 17px; letter-spacing: -.025em; margin-block: 9px }
+.preset-preview svg { display: block; background: var(--surface); border: 1px solid var(--line); fill: none; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; width: 100% }
+.preset-preview small { display: block; margin: 6px 0 13px; font-size: 10.5px; color: var(--muted) }
+.preset-formula { display: grid; gap: 6px }
+.preset-formula code { font: 11px/1.6 var(--mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere }
+.preset-formula .preset-defs { color: var(--muted); padding-top: 6px; border-top: 1px solid var(--line) }
+.live-bounds output { display: grid; grid-template-columns: 68px 1fr; gap: 3px 9px; align-items: baseline; padding: 6px; background: var(--panel) }
+.live-bounds output span:first-child { grid-row: 1/3; color: var(--muted) }
+.rail-group .controls-detail { margin-top: 10px }
+.rail-group .controls-detail .sliders { padding-bottom: 8px }
+.rail-group .controls-detail .fill-counts { margin-block: 10px }
+@media(max-width:610px){
+  .preset-menu { grid-template-columns: minmax(0,1fr); width: min(344px,calc(100vw - 16px)) }
+  .preset-menu .menu-body { gap: 4px; padding-inline: 4px }
+  .preset-preview { display:none }
+}
+
+/* Quiet reading modes suppress the entire motion, including pseudo-elements.
+   Use monochrome for selected text so yellow never reduces its contrast. */
+main[data-theme=paper] *, main[data-theme=paper] *::before, main[data-theme=paper] *::after {
+  transition: none !important; animation: none !important; scroll-behavior: auto !important
+}
+@media(prefers-reduced-motion: reduce) {
+  main *, main *::before, main *::after { transition: none !important; animation: none !important }
+  main:not([data-theme=paper]) {
+    --ink: #0b0b0b; --muted: #101010; --data: #101010; --surface: #fff; --panel: #fafbfc;
+    --signal: #101010; --signal-ink: white; --well: #f6f8fa; --bg: #f4f6f8;
+    --active-track: #101010; --primary: #101010; --on-primary: white;
+  }
+  main[data-theme=dark] {
+    --ink: white; --muted: white; --data: white; --surface: #10151c; --panel: #141920;
+    --signal: white; --signal-ink: #0c1014; --well: #080d12; --bg: #05090d;
+    --active-track: white; --primary: white; --on-primary: #101010;
+  }
+  main:not([data-theme=dark]) .tac-switch:checked::before { background: white }
+  main .rail-group label:has(input[type=range]:is(:active,:focus-visible)) .reading { color: var(--signal-ink) }
+  main button:enabled:active, main button.cta:enabled:active { transform: none }
+}
