@@ -3,7 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <script>
+    if (location.protocol !== 'file:') {
+      const manifest = document.createElement('link')
+      manifest.rel = 'manifest'
+      manifest.href = './manifest.webmanifest'
+      document.head.append(manifest)
+    }
+  </script>
   <link rel="icon" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <meta name="theme-color" content="#14171c" />
@@ -11,8 +18,23 @@
   <style>#root:empty { min-height: 100dvh; background: #0b1016 }</style>
   <meta name="description" content="Explore vector fields in 2D and 3D. Write equations, trace streamlines, and measure divergence and curl in an interactive, offline-ready workbench." />
   <title>Vector Field Workbench</title>
-  <script type="module" crossorigin src="./assets/index-CVJp0PYT.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DVFDdg7j.css">
+  <script type="module">if(location.protocol!=='file:') import('./assets/index-CW56Pr_7.js')</script>
+  <link rel="stylesheet" href="./assets/index-BGWqTfNx.css">
 </head>
-<body><div id="root"></div></body>
+<body>
+  <div id="root"></div>
+  <section id="local-help" hidden style="max-width:32rem;margin:12vh auto;padding:2rem;color:#e8edf3;background:#131922;border-top:3px solid #ffd400;font:16px/1.55 system-ui">
+    <b>Vector Field Workbench · 向量场工作台</b>
+    <p>Extract the Web ZIP and open <strong>open-workbench.html</strong> in the top folder. On Windows, you can also run start-windows.bat.</p>
+    <p lang="zh-CN">请解压 Web ZIP，打开最外层的 <strong>open-workbench.html</strong>。Windows 也可双击 start-windows.bat。</p>
+    <a href="../open-workbench.html" style="display:inline-block;padding:.5rem 1rem;color:#111318;background:#ffd400">Open offline · 离线打开</a>
+    <a href="https://hanzzza.github.io/vector-field-workbench-open/#workbench" style="display:inline-block;padding:.5rem 1rem;color:#77d6ff">Online · 在线版</a>
+  </section>
+  <script>
+    if (location.protocol === 'file:') {
+      document.body.style.background = '#0b1016'
+      document.getElementById('root').remove()
+      document.getElementById('local-help').hidden = false
+    } else document.getElementById('local-help').remove()
+  </script></body>
 </html>
