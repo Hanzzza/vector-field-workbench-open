@@ -1,9 +1,10 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { build } from 'vite'
-import { preset, source, grid } from '../fixtures/mvpb-browser'
+import { preset, grid } from '../fixtures/mvpb-browser'
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'off' })
 const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
@@ -208,8 +209,10 @@ test('分段滑板、源码焦点轨、提交脉冲与真实按下回弹，出�
   expect(new Set(motion.map((v) => v[3])).size).toBeGreaterThan(3)
   await radio(page, '箭头网格').check()
   await rail(page, 1)
-  const p = source(page),
+  const p = await openSource(page),
     slot = p.locator('xpath=ancestor::*[contains(@class,"source-slot")][1]')
+  await p.blur()
+  await page.waitForTimeout(180)
   const focus = await slot.evaluate(async (el) => {
     const values: number[][] = [],
       start = performance.now()
@@ -323,9 +326,9 @@ test('实际尾迹顶点随 t 变号；同一时变速度计划不重编译', as
   await page.goto('/?lang=zh#workbench')
   for (const dimension of [2, 3]) {
     if (dimension === 3) await preset(page, '三维螺旋场')
-    await source(page).fill('cos(t)')
-    await page.getByRole('textbox', { name: 'Q 源码', exact: true }).fill('0')
-    if (dimension === 3) await page.getByRole('textbox', { name: 'R 源码', exact: true }).fill('0')
+    await (await openSource(page)).fill('cos(t)')
+    await (await openSource(page, 'Q')).fill('0')
+    if (dimension === 3) await (await openSource(page, 'R')).fill('0')
     await radio(page, '流动粒子').check()
     const hud = page.getByRole('group', { name: '场时间控制' }),
       layer = dimension === 2 ? page.getByLabel('二维流动粒子尾迹') : volume(page)

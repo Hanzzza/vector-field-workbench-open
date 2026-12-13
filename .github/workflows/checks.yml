@@ -23,7 +23,7 @@ jobs:
       - run: npm run build
       - run: python3 scripts/release-v8.py static
   windows-launcher:
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -36,3 +36,5 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: python scripts/test-windows.py
+      - name: Open the offline document in Windows Chrome and Edge
+        run: node scripts/check-portable.mjs chrome msedge

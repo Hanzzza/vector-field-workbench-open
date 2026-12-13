@@ -14,11 +14,14 @@ import './workbench.css'
 import './instrument.css'
 import './studio.css'
 import './app/site.css'
+import './app/exploration.css'
+import './editor/equations.css'
 
 type Recovery = ReturnType<typeof takeRecovery>
 const loadWorkbench = () => import('./app/App')
 const Workbench = lazy(async () => ({ default: (await loadWorkbench()).App }))
-const isWorkspace = () => location.hash === '#workbench' || location.hash.startsWith('#scene')
+import { portable } from './platform/distribution'
+const isWorkspace = () => (portable && !location.hash) || location.hash === '#workbench' || location.hash.startsWith('#scene')
 const skipOpening = () => ['#guide', '#examples', '#home'].includes(location.hash)
 
 function Site({ scene, notice, recovery }: { scene?: Scene; notice?: string; recovery: Recovery }) {

@@ -110,7 +110,7 @@ main[data-theme=paper] .dimensions::before { clip-path: none }
 .group-heading h2 { font-size: 19px; font-weight: 690; letter-spacing: -.03em; margin-top: 3px }
 .rail-group > section,.plot-controls { border: 0; border-top: 1px solid var(--line); padding: 9px 0 0; min-width: 0 }
 .rail-group section h2 { font-size: 14px; font-weight: 660 }
-.section-heading,.formula-label { display: flex; align-items: center; gap: 6px; justify-content: space-between }
+.section-heading { display: flex; align-items: center; gap: 6px; justify-content: space-between }
 .section-heading h2 small { font: 11px var(--mono); margin-left: 6px; color: var(--muted) }
 .section-heading .tactical-select { min-height: 24px; padding-block: 1px; background-color: var(--panel); font-size: 11px }
 .source-editor { margin-top: 5px; background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--edge); border-radius: 1px }
@@ -120,10 +120,6 @@ main[data-theme=paper] .dimensions::before { clip-path: none }
 main[data-theme=dark] .cm-editor .cm-selectionBackground, main[data-theme=dark] .cm-editor.cm-focused .cm-selectionBackground { background: #345269 }
 .invalid-token { text-decoration: underline wavy var(--danger) }.missing-token { border-left: 2px solid var(--danger) }
 .diagnostic { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; color: var(--danger) }
-.formula { display: flex; align-items: center; flex-wrap: wrap; margin-top: 3px; gap: 5px }
-.formula-label { display: contents }.formula-label span { color: var(--muted); font-size: 10px }
-.formula-label button { order: 3; margin-left: auto; min-height: 23px; padding: 2px 4px; font-size: 11px; border-color: transparent; color: var(--muted) }
-.formula > div:not(.formula-label) { flex: 1; min-width: 40px; max-width: 100% }
 math-field { display: block; width: 100%; min-height: 24px; margin: 0; padding: 0; border: none; background: transparent; color: var(--ink); font-size: 16px; --caret-color: var(--focus); --selection-background-color: var(--track) }
 math-field::part(virtual-keyboard-toggle),math-field::part(menu-toggle) { display: none }
 .mode,.toolbar,.declare,.parameter form,.parameter > label,.flow-controls form,.controls-detail form,.sliders,.image-export .toolbar,.scene-actions .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px }

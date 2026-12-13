@@ -1,142 +1,296 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Diagnostic, EditorId, FieldDocument } from '../contracts'
+import { analyze } from '../math/binding/document'
+import {
+  definitionNameIssue,
+  definitionInUse,
+  editDefinition,
+  removeDefinition,
+} from '../math/binding/definitionEdit'
+import { definitionSource, inputDialect } from '../math/language/dialect'
+import { toLatex } from '../math/language/latex'
 import { ui } from '../platform/messages'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { MathfieldElement } from 'mathlive'
-
-MathfieldElement.fontsDirectory = new URL('vendor/mathlive/', document.baseURI).href
-MathfieldElement.soundsDirectory = null
+import { notation } from './StageFormula'
+import { EquationCard, SourceButton, type Equation } from './EquationCard'
+import { FormulaEntry, type WorkingCopy } from './FormulaEntry'
+import { SourceEditor } from './SourceEditor'
 
 interface Props {
-  onResumed: () => void
-  resume?: { text: string; stale: boolean }
+  doc: FieldDocument
+  field: EditorId
   label: string
-  latex?: string
+  title: string
+  issues: Diagnostic[]
   revision: number
-  apply: (latex: string, revision: number) => boolean
+  pulse?: number
+  resume?: { text: string; stale: boolean; line?: number; name?: string }
+  onResumed: () => void
+  commit: (patch: Partial<FieldDocument>, revision: number) => boolean
+  children: ReactNode
 }
 
-export function FormulaView({ label, latex, revision, apply, resume, onResumed }: Props) {
-  const host = useRef<HTMLDivElement>(null)
-  const field = useRef<MathfieldElement | null>(null)
-  const suspendedCopy = useRef<string | undefined>(undefined)
-  const [baseline, setBaseline] = useState<number | null>(null)
-  useLayoutEffect(() => {
-    const mathfield = new MathfieldElement()
-    mathfield.mathVirtualKeyboardPolicy = 'manual'
-    mathfield.addEventListener(
-      'mount',
-      () => {
-        mathfield.menuItems = []
+function equations(doc: FieldDocument, field: EditorId): Equation[] {
+  const a = analyze(doc)
+  if (field === 'definitions')
+    return a.allDefinitions
+      .map(({ line, name, node }) => ({ line, name, latex: toLatex(node), display: notation(node) }))
+      .sort((a, b) => a.line - b.line)
+  if (field === 'vector')
+    return [
+      {
+        line: 0,
+        name: 'F',
+        latex: '(' + a.components.map(toLatex).join(', ') + ')',
+        display: '\\left(' + a.components.map(notation).join(',\\,') + '\\right)',
       },
-      { once: true },
-    )
-    mathfield.readOnly = true
-    host.current!.append(mathfield)
-    field.current = mathfield
-    // React Activity detaches layout effects when the cover is visible.
-    // Preserve the uncommitted MathLive copy separately from the source.
-    if (suspendedCopy.current !== undefined)
-      mathfield.setValue(suspendedCopy.current, { silenceNotifications: true })
-    return () => {
-      suspendedCopy.current = mathfield.readOnly ? undefined : mathfield.value
-      mathfield.remove()
-      field.current = null
-    }
-  }, [])
-  const accessibleName = label + ui(' 公式')
-  useLayoutEffect(() => {
-    field.current!.setAttribute('aria-label', accessibleName)
-  }, [accessibleName])
-  useLayoutEffect(() => {
-    const mathfield = field.current!
-    mathfield.readOnly = baseline === null
-    if (baseline === null) mathfield.setValue(latex ?? '', { silenceNotifications: true })
-    else mathfield.focus()
-  }, [latex, baseline])
-  // Fit the rendered math, not the length of its LaTeX source. Only the
-  // read-only preview adapts. Observe the equation's outer width so changes
-  // to the preview itself cannot trigger a layout feedback loop.
-  useLayoutEffect(() => {
-    const element = field.current!
-    const row = host.current!.closest<HTMLElement>('.formula')!
-    const section = row.closest('section')!
-    if (baseline !== null || !latex) return
-    let width = -1,
-      job = 0
-    function fit() {
-      const content = element.shadowRoot?.querySelector<HTMLElement>('[part=content]')
-      if (!content || !content.clientWidth) return
-      delete row.dataset.fit
-      // Reclaim the label gutter and compact the pencil first. Reserve a
-      // smaller type size for the few previews that still need extra space.
-      if (content.scrollWidth > content.clientWidth + 1) {
-        row.dataset.fit = 'wide'
-        if (content.scrollWidth > content.clientWidth + 1) row.dataset.fit = 'compact'
-        if (content.scrollWidth > content.clientWidth + 1) row.dataset.fit = 'scroll'
-      }
-    }
-    function schedule() {
-      cancelAnimationFrame(job)
-      job = requestAnimationFrame(fit)
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      if (width !== entry.contentRect.width) {
-        width = entry.contentRect.width
-        schedule()
-      }
-    })
-    observer.observe(section)
-    element.addEventListener('mount', schedule)
-    document.fonts.addEventListener('loadingdone', schedule)
-    schedule()
-    return () => {
-      cancelAnimationFrame(job)
-      observer.disconnect()
-      document.fonts.removeEventListener('loadingdone', schedule)
-      element.removeEventListener('mount', schedule)
-      delete row.dataset.fit
-    }
-  }, [latex, baseline, accessibleName])
-  const consumed = useRef<typeof resume>(undefined)
+    ]
+  const node =
+    field === 'potential'
+      ? a.potential
+      : field === 'R' && a.dimension === 3
+        ? a.components[2]
+        : a.previews[field]
+  if (!node) return []
+  return [
+    { line: 0, name: field === 'potential' ? 'Φ' : field, latex: toLatex(node), display: notation(node) },
+  ]
+}
+
+export function FormulaView({
+  field,
+  doc,
+  label,
+  title,
+  issues,
+  revision,
+  pulse,
+  resume,
+  onResumed,
+  commit,
+  children,
+}: Props) {
+  const isBlock = field === 'definitions'
+  const source = doc[field]
+  const rows = useMemo(() => equations(doc, field), [doc, field])
+  const [copy, setCopy] = useState<WorkingCopy>()
+  const [code, setCode] = useState<number>()
+  const [removing, ask] = useState<Equation>()
+  const section = useRef<HTMLElement>(null)
+  const caret = useRef(1)
+  const consumed = useRef<Props['resume']>(undefined)
+  const mustShow = issues.length > 0 || (!isBlock && field !== 'R' && !source.text.trim())
+  const showCode = mustShow || code !== undefined
+  const letter = isBlock ? label : field === 'potential' ? 'Φ' : field === 'vector' ? 'F' : field
+
   useLayoutEffect(() => {
     if (!resume || consumed.current === resume) return
     consumed.current = resume
-    setBaseline(resume.stale ? -1 : revision)
-    field.current!.setValue(resume.text, { silenceNotifications: true })
+    setCopy({
+      version: resume.stale ? -1 : revision,
+      line: resume.line ?? 0,
+      name: resume.name,
+      latex: resume.text,
+      restored: true,
+    })
     onResumed()
   }, [resume, revision, onResumed])
-  const stale = baseline !== null && baseline !== revision
+  useLayoutEffect(() => ask(undefined), [doc])
+  const returnTo = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const line = returnTo.current
+    if (line === undefined) return
+    returnTo.current = undefined
+    const area = section.current
+    const row = area?.querySelector<HTMLElement>('[data-line="' + line + '"] .eq-read')
+    ;(row ?? area?.querySelector<HTMLElement>('.eq-read, [data-add-definition]'))?.focus({
+      preventScroll: true,
+    })
+  }, [copy, code])
+  function close() {
+    returnTo.current = copy?.line ?? (isBlock ? caret.current : 0)
+    setCode(undefined)
+    setCopy(undefined)
+  }
+  function edit(row?: Equation) {
+    setCode(undefined)
+    ask(undefined)
+    setCopy({
+      version: revision,
+      line: row?.line ?? -1,
+      name: isBlock ? (row?.name ?? '') : undefined,
+      latex: row?.latex ?? '',
+    })
+  }
+  function openCode(line = 1) {
+    ask(undefined)
+    setCopy(undefined)
+    setCode(line)
+  }
+  function changeSource(text: string, focus = false) {
+    const next = isBlock ? definitionSource(text) : { text, dialect: inputDialect(text) }
+    if (commit({ [field]: next }, revision) && (focus || code === undefined)) openCode(caret.current)
+  }
+  function remove(row: Equation) {
+    if (definitionInUse(doc, row.name) && removing !== row) ask(row)
+    else {
+      ask(undefined)
+      commit(removeDefinition(doc, row.line), revision)
+    }
+  }
+  function finish(name: string, text?: string, asSource = false) {
+    if (!copy || copy.version !== revision) return
+    const modified = text !== undefined || name !== (copy.name ?? '')
+    if (modified) {
+      const patch = isBlock
+        ? editDefinition(doc, copy.line, name, text)
+        : { [field]: { text: text ?? '', dialect: 'latex' as const } }
+      if (!commit(patch, copy.version)) return
+      if ((!text?.trim() && !isBlock) || analyze({ ...doc, ...patch }).issues.some((i) => i.field === field))
+        asSource = true
+    }
+    if (asSource) openCode(copy.line < 0 ? source.text.split('\n').length + 1 : Math.max(1, copy.line))
+    else close()
+  }
+  // R can be cleared while auto-detecting dimension. Keep the active editor
+  // mounted until the user confirms, even as the plot becomes two-dimensional.
+  if (field === 'R' && !copy && !showCode && !rows.length) return null
+  const visual = copy && (
+    <FormulaEntry
+      key={copy.line}
+      label={letter}
+      copy={copy}
+      revision={revision}
+      cancel={close}
+      commit={finish}
+      validateName={(name) => definitionNameIssue(doc, copy.line, name)}
+      pasteSource={(text, name) => {
+        if (isBlock && /(^|\n)\s*\w+\s*=/.test(text)) changeSource(text, true)
+        else finish(name, text, true)
+      }}
+    />
+  )
+  const component = field === 'P' || field === 'Q' || field === 'R'
   return (
-    <div className="formula" data-editing={baseline !== null} data-stale-copy={stale}>
-      <div className="formula-label">
-        <span className="sr-only">{ui('公式预览')}</span>
-        {baseline === null ? (
-          <button
-            disabled={!latex}
-            aria-label={ui('编辑公式')}
-            title={ui('编辑公式')}
-            onClick={() => setBaseline(revision)}
-          >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="m10 4 2-2 2 2-2 2m-2-2L3 11l-1 3 3-1 7-7z" />
-            </svg>
-            <span>{ui('编辑公式')}</span>
-          </button>
-        ) : (
-          <>
-            <button
-              disabled={stale}
-              onClick={() => {
-                if (apply(field.current!.value, baseline)) setBaseline(null)
-              }}
-            >
-              {ui('应用')}
+    <section
+      ref={section}
+      className="equation-panel"
+      data-source={field}
+      data-dialect={source.dialect}
+      aria-label={component ? field + ui(' 分量') : label}
+    >
+      {isBlock && (
+        <div className="definition-heading">
+          <h2>{label}</h2>
+          {!showCode && !copy && (
+            <>
+              <SourceButton open={() => openCode()} />
+              <button
+                type="button"
+                data-add-definition
+                title={ui('新增定义')}
+                aria-label={ui('新增定义')}
+                onClick={() => edit()}
+                disabled={rows.length >= 32}
+              >
+                <span aria-hidden="true">+</span>
+                {!rows.length && ui('新增定义')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {showCode && (
+        <div
+          className="code-workspace"
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || !e.target || e.target instanceof HTMLButtonElement) return
+            const done = e.key === 'Escape' || (e.key === 'Enter' && (!isBlock || e.metaKey || e.ctrlKey))
+            if (done && !e.shiftKey) {
+              e.preventDefault()
+              e.stopPropagation()
+              if (!mustShow) close()
+            }
+          }}
+        >
+          <div className="editor-tools">
+            {!isBlock && (
+              <b className="math-letter" title={title}>
+                {letter}
+              </b>
+            )}
+            <div className="edit-tabs">
+              <button
+                type="button"
+                disabled={mustShow || !!copy}
+                aria-label={ui('编辑公式')}
+                title={mustShow ? ui('先修复源码再切换到公式。') : ui('编辑公式')}
+                onClick={() => edit(rows.find((row) => row.line === caret.current) ?? rows[0])}
+              >
+                {ui('公式')}
+              </button>
+              <span aria-current="true">{ui('源码')}</span>
+            </div>
+            <button type="button" className="editor-apply" disabled={mustShow} onClick={close}>
+              {ui('完成')}
             </button>
-            <button onClick={() => setBaseline(null)}>{ui('取消')}</button>
-          </>
+          </div>
+          <div className="source-slot">
+            <SourceEditor
+              label={label + ui(' 源码')}
+              value={source.text}
+              diagnostics={issues}
+              focusLine={code}
+              onLineChange={(n) => {
+                caret.current = n
+              }}
+              onChange={changeSource}
+            />
+            {pulse !== undefined && <i key={pulse} aria-hidden className="commit-pulse" />}
+          </div>
+          {!issues.length && (
+            <small className="code-hint">
+              {isBlock ? ui('每行一个定义，支持纯文本和 LaTeX。') : ui('支持纯文本与 LaTeX，回车完成。')}
+            </small>
+          )}
+        </div>
+      )}
+      {!showCode &&
+        rows.map((row) =>
+          copy?.line === row.line ? (
+            visual
+          ) : (
+            <EquationCard
+              key={row.line}
+              equation={row}
+              title={isBlock ? row.name : title}
+              edit={() => edit(row)}
+              source={isBlock ? undefined : () => openCode()}
+              busy={!!copy}
+              paste={(text) => {
+                if (!isBlock || /(^|\n)\s*\w+\s*=/.test(text)) changeSource(text, true)
+                else if (commit(editDefinition(doc, row.line, row.name, text), revision)) openCode(row.line)
+              }}
+              remove={isBlock ? () => remove(row) : undefined}
+            />
+          ),
         )}
-      </div>
-      <div ref={host} className="math-slot" title={baseline === null ? latex : undefined} />
-      {stale && <small role="status">{ui('源码已变更。取消后可重新载入当前公式。')}</small>}
-    </div>
+      {copy && (showCode || !rows.some((row) => copy.line === row.line)) && visual}
+      {removing && (
+        <div role="alert" className="delete-confirm">
+          <span>
+            {removing.name} · {ui('仍有公式引用这个变量，删除后可能改变计算结果。')}
+          </span>
+          <button onClick={() => ask(undefined)}>{ui('取消')}</button>
+          <button className="danger-action" onClick={() => remove(removing)}>
+            {ui('确认删除')}
+          </button>
+        </div>
+      )}
+      {!showCode && pulse !== undefined && <i key={pulse} aria-hidden className="commit-pulse" />}
+      {children}
+    </section>
   )
 }

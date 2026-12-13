@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { verifyRotationExport } from '../fixtures/flow-export'
@@ -9,7 +10,6 @@ import {
   importText,
   openDetails,
   preset,
-  source,
   trackWorkers,
 } from '../fixtures/mvpb-browser'
 
@@ -130,7 +130,7 @@ test('P95 在拖参和播放期间冻结，手动锁定值随场景保存', asyn
   await expect(plot).not.toHaveAttribute('data-density-m', m!)
   await importText(page, previewScene)
   await expect(plot).toHaveAttribute('data-density-m', m!)
-  await source(page).fill('1+t')
+  await (await openSource(page)).fill('1+t')
   await expect(plot).toHaveAttribute('data-density-m', String(Math.SQRT2))
   await page.getByRole('button', { name: '播放', exact: true }).click()
   await expect

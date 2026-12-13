@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -5,7 +6,6 @@ import { join } from 'node:path'
 import {
   samples,
   grid,
-  source,
   openDetails,
   preset,
   capture,
@@ -87,7 +87,7 @@ test('4K PNG 与可编辑 SVG 共享屏幕投影；错误草稿导出有效图',
   await page.mouse.down()
   await page.mouse.move(cx + 27, cy - 13)
   await page.mouse.up()
-  await source(page).fill('x+')
+  await (await openSource(page)).fill('x+')
   await expect(page.getByText('当前草稿待修复', { exact: true })).toBeVisible()
   await openDetails(page, '导出图像')
   await expect(page.getByText(/导出对象为保留的有效快照/)).toBeVisible()
@@ -166,7 +166,7 @@ test('有效快照场景文件、坏文件零副作用、剪贴板回退与导�
   await trackWorkers(page)
   await page.goto('/?lang=zh#workbench')
   await preset(page, '点源（三维截面）')
-  await source(page).fill('x+')
+  await (await openSource(page)).fill('x+')
   await openDetails(page, '场景文件与 LaTeX')
   await page.getByRole('button', { name: '复制定义与向量' }).click()
   const fallback = page.getByLabel('可复制 LaTeX')
@@ -188,19 +188,19 @@ test('有效快照场景文件、坏文件零副作用、剪贴板回退与导�
   ]) {
     await importText(page, bad)
     await expect(page.getByText(/导入失败/)).toContainText(path)
-    await expect(source(page)).toHaveText('x+')
+    await expect((await openSource(page))).toHaveText('x+')
     await expect(page.locator('html')).toHaveAttribute('data-sent', sent!)
   }
   await importText(page, text)
-  await expect(source(page)).toHaveText('x/r^3')
+  await expect((await openSource(page))).toHaveText('x/r^3')
   await expect(page.getByText('已完成采样', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '撤销', exact: true }).click()
-  await expect(source(page)).toHaveText('x+')
+  await expect((await openSource(page))).toHaveText('x+')
 })
 test('播放含时场时冻结色标，重定标采用已提交帧，暂停后恢复自动范围', async ({ page }) => {
   await page.goto('/?lang=zh#workbench')
-  await source(page).fill('1+t')
-  await page.getByRole('textbox', { name: 'Q 源码', exact: true }).fill('0')
+  await (await openSource(page)).fill('1+t')
+  await (await openSource(page, 'Q')).fill('0')
   await choose(page.getByLabel('箭长模式'), 'unit')
   const canvas = page.locator('canvas'),
     time = page.getByLabel('时间轴 t')

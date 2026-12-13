@@ -56,14 +56,17 @@ Register-Assets $root '/'
 $files['/'] = $files['/index.html']
 if (-not $files['/']) { throw 'Missing index.html.' }
 
+# Prefer a stable origin for returning users. Bind directly, never probe-and-release.
+# If the preferred port is occupied or reserved, Windows selects one atomically.
 $listener = $null
-for ($port = 8080; $port -lt 8180; $port++) {
-    $candidate = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+foreach ($preferred in @(49139, 0)) {
+    $candidate = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $preferred)
     $candidate.ExclusiveAddressUse = $true
     try { $candidate.Start(); $listener = $candidate; break }
     catch [Net.Sockets.SocketException] { $candidate.Stop() }
 }
-if (-not $listener) { throw 'No available local port in 8080-8179.' }
+if (-not $listener) { throw 'Local server unavailable. Open open-workbench.html instead.' }
+$port = $listener.LocalEndpoint.Port
 $origin = "http://127.0.0.1:$port"
 $ascii = [Text.Encoding]::ASCII
 function Send-Asset($Client, [string]$Request) {

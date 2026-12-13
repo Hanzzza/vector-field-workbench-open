@@ -14,12 +14,13 @@ function verified(worker: ServiceWorker): Promise<boolean> {
   })
 }
 
+import { portable } from './distribution'
 export function useOfflineStatus() {
-  const [status, setStatus] = useState(import.meta.env.PROD ? '正在准备离线资源' : '本地开发')
+  const [status, setStatus] = useState(portable ? '离线就绪' : import.meta.env.PROD ? '正在准备离线资源' : '本地开发')
   const [ready, setReady] = useState<ServiceWorker | null>(null)
   const checkpoint = useRef<(() => void) | null>(null)
   useEffect(() => {
-    if (!import.meta.env.PROD) return
+    if (portable || !import.meta.env.PROD) return
     if (!('serviceWorker' in navigator)) {
       setStatus('离线功能不可用')
       return

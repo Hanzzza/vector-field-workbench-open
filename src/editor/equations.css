@@ -1,0 +1,132 @@
+/* SPDX-FileCopyrightText: 2026 Hanzzza
+ * SPDX-License-Identifier: GPL-3.0-only
+ * See LICENSE and NOTICE in the project root. */
+.rail-group > .equation-panel {
+  position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr);
+  padding: 0; border: 0; gap: 6px;
+}
+#rail-0 > .equation-panel + .equation-panel:not([data-source=definitions]) { margin-top: -6px }
+#rail-0 > .equation-panel[data-source=definitions] {
+  padding-top: 9px; border-top: 1px solid var(--line);
+}
+.eq-card {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center; border-radius: 3px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--well) 72%, var(--surface));
+}
+.eq-read, .math-workspace {
+  display: grid; grid-template-columns: minmax(24px, max-content) 14px minmax(0,1fr);
+  align-items: center; min-width: 0; column-gap: 5px;
+}
+.eq-read { padding: 7px 0 7px 9px; min-height: 51px; cursor: text; touch-action: manipulation; user-select: none }
+.eq-read[aria-disabled] { cursor: default }
+.math-letter {
+  color: var(--ink); text-align: center; font: italic 600 22px/1.2 Georgia, "Times New Roman", serif;
+}
+.math-letter[data-long=true] {
+  font: 500 14px/1.4 var(--mono); max-width: 88px; overflow-wrap: anywhere;
+}
+.math-equals { text-align: center; font: 400 16px/1 var(--mono); color: var(--muted) }
+.eq-body { min-width: 0; display: flex; align-items: center; overflow: auto hidden; padding: 1px 0; scrollbar-width: thin }
+.eq-body[data-scroll=true] { cursor: ew-resize }
+.eq-math {
+  display: inline-flex; flex: none; width: max-content; align-items: center; padding-inline: 2px;
+  line-height: 1; white-space: nowrap; color: inherit; font-size: 19px; font-weight: 400;
+  font-variant-numeric: normal; letter-spacing: normal;
+}
+.eq-math .ML__latex { white-space: nowrap }
+.equation-actions {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  opacity: 0; transform: translateX(-3px); transition: opacity .13s var(--travel), transform .15s var(--travel);
+}
+.eq-card:is(:hover,:focus-within) { border-color: var(--focus); box-shadow: inset 2px 0 var(--active-track) }
+.eq-card:is(:hover,:focus-within) .equation-actions { opacity: 1; transform: none }
+.eq-card[inert] { opacity: .72 }
+.eq-card[data-stacked] { grid-template-columns: minmax(0,1fr) }
+.eq-card[data-stacked] .eq-read { padding: 5px 8px 9px; row-gap: 6px }
+.eq-card[data-stacked] .math-letter { font-size: 18px }
+.eq-card[data-stacked] .eq-body { grid-column: 1 / -1 }
+.eq-card[data-stacked] .equation-actions { position: absolute; inset: 3px 4px auto auto; flex-direction: row }
+@media (hover: none), (pointer: coarse) {
+  .eq-card[data-stacked] .eq-read { padding-block-start: 9px; row-gap: 10px }
+}
+.eq-card button.equation-action, .definition-heading button {
+  display: inline-grid; place-items: center; border: 1px solid transparent; min-height: 24px; min-width: 24px;
+  color: var(--muted); background: transparent; padding: 1px 3px; line-height: 1;
+}
+.eq-card button.equation-action:is(:hover,:focus-visible), .definition-heading button:is(:hover,:focus-visible) {
+  color: var(--ink); border-color: var(--edge); background: var(--surface);
+}
+.eq-card button.danger-action:is(:hover,:focus-visible) { color: var(--danger); border-color: var(--danger) }
+.definition-heading { display: flex; gap: 5px; align-items: center }
+.definition-heading h2 { margin: 0 auto 0 0 }
+.definition-heading button[data-add-definition] {
+  display: inline-flex; align-items: center; justify-content: center; border-color: var(--line); color: var(--data);
+  font-size: 11.5px; font-weight: 580; padding-inline: 6px; gap: 5px;
+}
+.definition-heading button span { font: 400 16px/1 var(--mono) }
+.equation-panel[data-source=definitions] .eq-math { font-size: 17px }
+.equation-panel[data-source=definitions] .math-letter:not([data-long=true]) { font-weight: 500; font-size: 20px }
+.equation-panel[data-source=definitions] .eq-card { background: var(--panel) }
+.equation-panel[data-source=definitions] .eq-read { padding-block: 5px }
+.equation-entry, .code-workspace {
+  padding: 8px; min-width: 0; border: 1px solid var(--edge); background: var(--panel); border-radius: 3px;
+}
+.equation-entry:focus-within, .code-workspace:focus-within { border-color: var(--focus) }
+.editor-tools, .edit-tabs, .math-palette { display: flex; align-items: center }
+.editor-tools { gap: 5px; margin-bottom: 9px }
+.editor-tools .math-letter { margin: 0 3px 0 1px; font-size: 18px }
+.edit-tabs { gap: 0; margin-right: auto; border: 1px solid var(--edge); border-radius: 2px }
+.editor-tools button, .edit-tabs span, .delete-confirm button {
+  display: inline-flex; align-items: center; min-height: 25px; padding: 2px 8px;
+  font-weight: 560; line-height: 1.3; font-size: 12px; white-space: nowrap;
+}
+.edit-tabs button { border: none; background: transparent; color: var(--muted) }
+.edit-tabs span { background: var(--primary); color: var(--on-primary) }
+.editor-tools .editor-apply:enabled { background: var(--signal); border-color: var(--signal); color: var(--signal-ink) }
+.editor-tools .editor-cancel { color: var(--muted); background: transparent; border-color: transparent }
+.editor-tools .editor-cancel:hover { border-color: var(--edge); color: var(--ink) }
+.math-workspace { grid-template-columns: auto 14px minmax(0,1fr); margin-bottom: 8px }
+.math-workspace .math-letter { min-width: 24px; font-size: 20px }
+.math-workspace .definition-name { width: 56px; font: 500 14px var(--mono); text-align: center }
+.math-slot { min-width: 0; border: 1px solid var(--edge); padding: 6px; display: flex; align-items: center; min-height: 50px }
+.math-slot math-field { font-size: 19px; max-width: 100%; min-width: 0; outline: none !important; box-shadow: none !important }
+.math-slot math-field::part(container) { min-width: 0; padding: 0 }
+.math-slot math-field::part(content) { scrollbar-width: thin; overflow-x: auto }
+.math-palette { gap: 4px; flex-wrap: wrap }
+.math-palette button {
+  display: grid; place-items: center; min-height: 27px; min-width: 28px; padding: 1px 6px;
+  font: 500 16px/1.2 Georgia,serif; background: var(--surface); border-color: var(--line);
+}
+.math-palette button:nth-child(4) { font-size: 20px }
+.math-palette button:last-child { margin-inline-start: auto; color: var(--data) }
+.equation-panel .source-editor { margin: 0; border: 1px solid var(--edge) }
+.equation-panel .cm-content { padding-block: 6px; font: 500 15px/24px var(--mono); min-height: 38px }
+.equation-panel .cm-line { padding-inline: 9px !important }
+.equation-panel .code-hint, .equation-entry small { margin-top: 7px; display: block; line-height: 1.45 }
+.equation-panel .diagnostic { margin-top: 0 }
+.equation-entry [role=alert] { color: var(--danger); }
+.equation-panel .delete-confirm { display: flex; gap: 5px; flex-wrap: wrap; justify-content: end; color: var(--danger) }
+.delete-confirm span { width: 100%; overflow-wrap: anywhere; font-size: 12px }
+.workspace[data-rail-mode=focus] .equation-panel .eq-math { font-size: 22px }
+.workspace[data-rail-mode=focus] .eq-read { min-height: 56px; padding-left: 16px; gap: 9px }
+
+main[data-theme=paper] .eq-card { background: #fff; border-color: #bbb; box-shadow: none }
+main[data-theme=paper] .equation-actions { transition: none; transform: none }
+@media (hover: none), (pointer: coarse) {
+  .eq-card { grid-template-columns: minmax(0,1fr) 33px }
+  .equation-actions { opacity: 1; transform: none }
+  .eq-card button.equation-action, .definition-heading button { min-height: 32px; min-width: 32px }
+  .eq-read { cursor: pointer }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main:not([data-theme=paper]) :is(.equation-entry,.code-workspace) { animation: equation-enter .15s var(--travel) }
+  @keyframes equation-enter { from { opacity: .4; transform: translateY(-3px) } }
+}
+@media (prefers-reduced-motion: reduce) { .equation-actions { transition: none; transform: none } }
+@media (max-width: 1130px) {
+  .editor-tools button, .edit-tabs span { padding-inline: 5px; font-size: 11.5px }
+  .eq-read { column-gap: 3px; padding-left: 6px }
+  .eq-math { font-size: 18px }
+  .math-palette { gap: 3px }
+}

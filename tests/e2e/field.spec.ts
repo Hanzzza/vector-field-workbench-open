@@ -1,4 +1,4 @@
-import { choose } from '../fixtures/choose'
+import { openSource } from '../fixtures/equations'
 import {test,expect} from '@playwright/test'
 import type { Page, TestInfo } from '@playwright/test'
 import {mkdir,writeFile} from 'node:fs/promises'
@@ -8,7 +8,7 @@ import {brokenFraction,fixedFraction} from '../fixtures/fields'
 async function evidence(page: Page,info: TestInfo,name: string) {
   const dir = process.env.M1B_EVIDENCE
   if (!dir) return
-  await expect(page.locator('math-field').first()).toBeVisible()
+  await expect(page.locator('.eq-card, .code-workspace').first()).toBeVisible()
   await page.evaluate(async () => { await document.fonts.ready })
   await mkdir(dir,{recursive:true})
   await page.screenshot({path:join(dir,info.project.name+'-'+name+'.png'),fullPage:true})
@@ -18,7 +18,7 @@ test('旋转场、损坏草稿、修复和撤销全链路',async({page},info)=>{
   await page.goto('/?lang=zh#workbench')
   await expect(page.getByText('离线就绪',{exact:true})).toBeVisible()
   const canvas = page.locator('canvas'), values=page.getByTestId('probe-values')
-  const source=page.getByRole('textbox',{name:'P 源码'})
+  const source=await openSource(page, 'P')
   await expect(values).toContainText('(-2, 1)')
   // Hold the same physical point through all four snapshots. WebKit can
   // deliver pointer movement while the editor gains focus. Hover has its own test.
@@ -28,11 +28,8 @@ test('旋转场、损坏草稿、修复和撤销全链路',async({page},info)=>{
   await expect(page.getByRole('button',{name:'恢复悬停'})).toBeVisible()
   await expect(values).toContainText('(1, 2) → (-2, 1)')
   const image = () => canvas.evaluate(c=>(c as HTMLCanvasElement).toDataURL())
-  // Changing the dialect submits a new, mathematically equivalent valid snapshot.
-  // Compare against that committed frame when the subsequent draft becomes invalid.
-  const previous = await canvas.getAttribute('data-drawn-revision')
-  await choose(page.getByLabel('P 输入格式'), 'latex')
-  await expect(canvas).not.toHaveAttribute('data-drawn-revision',previous!)
+  // Opening the editor must not trigger a sample.
+  await expect(canvas).toHaveAttribute('data-drawn-revision','0')
   await expect(page.getByText('已完成采样')).toBeVisible()
   const initial = await image()
   await evidence(page,info,'01-rotation')
@@ -75,7 +72,7 @@ test('鼠标悬停、点击锁定、精确坐标和局部撤销',async({page})=>
   await page.getByLabel('探针 y').fill('0.987654321')
   await page.getByRole('button',{name:'查询'}).click()
   await expect(page.getByTestId('probe-values')).toHaveAttribute('title', /\(-0\.987654321, 0\.123456789\)/)
-  const source=page.getByRole('textbox',{name:'P 源码'})
+  const source=await openSource(page, 'P')
   await source.fill('-2*y')
   await x.focus()
   await page.keyboard.press('Control+z')
@@ -84,6 +81,8 @@ test('鼠标悬停、点击锁定、精确坐标和局部撤销',async({page})=>
   await panel.getByRole('button',{name:'编辑公式'}).click()
   await panel.locator('math-field').focus()
   await page.keyboard.press('Control+z')
+  await panel.getByRole('button',{name:'取消'}).click()
+  await openSource(page)
   await expect(source).toHaveText('-2*y')
 })
 
@@ -105,7 +104,7 @@ test('较老 Worker 数据在新图之后送达，画布和点探针均不回退
   await page.goto('/?lang=zh#workbench')
   const canvas=page.locator('canvas')
   await expect(canvas).toHaveAttribute('data-drawn-revision','0')
-  await page.getByRole('textbox',{name:'P 源码'}).fill('3')
+  await (await openSource(page, 'P')).fill('3')
   await expect(page.getByTestId('probe-values')).toContainText('(3, 1)')
   const snapshot=await canvas.evaluate(el=>(el as HTMLCanvasElement).toDataURL())
   const id=await canvas.getAttribute('data-drawn-revision')
@@ -119,7 +118,7 @@ test('较老 Worker 数据在新图之后送达，画布和点探针均不回退
 test('51 次修改，从输入事件到新图绘制后的动画帧',async({page,browser},info)=>{
   await page.goto('/?lang=zh#workbench')
   await expect(page.getByText('离线就绪',{exact:true})).toBeVisible()
-  const source=page.getByRole('textbox',{name:'P 源码'})
+  const source=await openSource(page, 'P')
   await source.evaluate(el=>{
     const canvas=document.querySelector('canvas')!
     el.addEventListener('input',()=>{

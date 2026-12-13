@@ -1,0 +1,85 @@
+/* SPDX-FileCopyrightText: 2026 Hanzzza
+ * SPDX-License-Identifier: GPL-3.0-only
+ * See LICENSE and NOTICE in the project root. */
+.volume-plot { container-type: inline-size }
+.view-compass {
+  position: absolute; bottom: 12px; right: 12px; width: 120px; height: 120px;
+  border-radius: 50%; isolation: isolate; z-index: 4; user-select: none; touch-action: manipulation;
+  --x: #aa3332; --y: #187446; --z: #16659a;
+}
+main[data-theme=dark] .view-compass { --x: #ff817b; --y: #67d7a0; --z: #79c9ff }
+.view-compass :is([data-arm=X], [data-pole=X]) { --axis: var(--x); color: var(--x) }
+.view-compass :is([data-arm=Y], [data-pole=Y]) { --axis: var(--y); color: var(--y) }
+.view-compass :is([data-arm=Z], [data-pole=Z]) { --axis: var(--z); color: var(--z) }
+.view-compass button[data-pole] {
+  --diameter: 24px;
+  display: grid; place-items: center; position: absolute; left: 48px; top: 48px;
+  width: var(--diameter); height: var(--diameter); min-height: 0; padding: 0; margin: 0;
+  font: 700 12px/1 var(--mono); border: 1.5px solid var(--axis,var(--muted)); border-radius: 50%;
+  background: var(--canvas); color: var(--axis,var(--ink)); cursor: pointer; touch-action: manipulation;
+  transition: transform .14s cubic-bezier(.22,1,.36,1);
+}
+.view-compass button[data-pole]::before, .view-compass button[data-pole]::after { display: none }
+.view-compass button[data-pole][aria-pressed=true] {
+  background: var(--axis,var(--ink)); color: var(--canvas); border-color: var(--axis,var(--ink));
+}
+.view-compass button[data-pole]:is(:hover,:focus-visible) {
+  z-index: 2; transform: scale(1.13); outline: 1px solid var(--axis,var(--ink)); outline-offset: 2px;
+}
+.view-compass [role=tooltip] {
+  position: absolute; right: 0; bottom: calc(100% + 6px); padding: 4px 8px; font-size: 11px; font-weight: 600;
+  white-space: nowrap; background: var(--panel); color: var(--ink); border: 1px solid var(--edge);
+  pointer-events: none; border-radius: 2px;
+}
+.hud-tools button.plane-toggle { display: inline-flex; align-items: center; gap: 4px; vertical-align: top }
+.slice-chip {
+  position: absolute; z-index: 4; right: 12px; top: 36px; display: flex; align-items: center;
+  background: var(--surface); border: 1px solid var(--edge); border-left: 3px solid var(--focus);
+  border-radius: 2px; box-shadow: 0 3px 10px #0001; white-space: nowrap;
+}
+.slice-chip strong { font: 600 12px var(--mono); padding: 0 10px }
+.slice-chip button { color: var(--data); border: none; border-left: 1px solid var(--line); padding: 2px 9px }
+.slice-chip button.plane-close { color: var(--ink); font: 500 18px/1 var(--mono); padding-inline: 8px }
+.slice-chip button.plane-close:hover { color: var(--danger) }
+.slice-figure[data-expanded] { padding: 8px; background: var(--canvas); border: 1px solid var(--line) }
+.slice-figure[data-expanded] .slice-map { height: clamp(240px,calc(100dvh - 264px),1560px) }
+@container (max-width: 554px) {
+  .view-compass { bottom: 5px; right: 5px; transform: scale(.86); transform-origin: right bottom }
+  .slice-chip { right: 6px; top: 58px }
+  .slice-chip strong { padding-inline: 7px }
+}
+main[data-theme=paper] .slice-chip { box-shadow: none }
+main[data-theme=paper] .view-compass button { transition: none }
+@media (prefers-reduced-motion: reduce) { .view-compass button[data-pole] { transition: none } }
+
+/* Give the equation priority over repeated grid and unit captions. These
+   controls keep their hit areas, labels and single-row position at 1024px. */
+.orbit-reset-glyph { display: none }
+@container stage (max-width: 1199px) {
+  .hud-main:has(.plane-toggle) { gap: 6px }
+  .hud-main:has(.plane-toggle) .stage-formula { gap: 5px }
+  .hud-main:has(.plane-toggle) .view-tools button { padding-inline: 6px; font-size: 12px }
+  .hud-main:has(.plane-toggle) .snapshot { padding-inline-start: 8px }
+  .hud-main:has(.plane-toggle) .hud-sampling { padding-inline-start: 8px; gap: 3px }
+  .hud-main:has(.plane-toggle) .sample-kind { display: none }
+  .hud-main:has(.plane-toggle) .equation-rail { font-size: 16px }
+}
+@container stage (max-width: 1040px) {
+  .hud-main:has(.plane-toggle) .definition-unit, .hud-main:has(.plane-toggle) .measure-word { display: none }
+  .hud-main:has(.plane-toggle) .hud-index span { display: none }
+  .hud-main:has(.plane-toggle) .hud-sampling>p { grid-area: 1/1/2/-1; margin: 0 }
+  .hud-main:has(.plane-toggle) .hud-sampling>[data-testid=sample-grid] { grid-area: 2/1; font-size: 10px }
+  .hud-main:has(.plane-toggle) .hud-sampling dl { grid-area: 2/2; border-left: 1px solid var(--line); padding-left: 5px }
+  .hud-main:has(.plane-toggle) .hud-sampling dl div:first-child { display:none }
+}
+@container stage (max-width: 849px) {
+  .hud-main:has(.plane-toggle) { gap: 5px }
+  .hud-main:has(.plane-toggle) .equation-rail { font-size: 14px }
+  .hud-main:has(.plane-toggle) .view-tools button { padding-inline: 4px; font-size: 11.5px }
+  .hud-main:has(.plane-toggle) .orbit-reset-text, .hud-main .plane-toggle svg { display:none }
+  .orbit-reset-glyph { display: inline-block; vertical-align: middle }
+  .hud-main:has(.plane-toggle) .hud-sampling dl:has(dd[data-invalid=false]) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+  }
+  .hud-main:has(.plane-toggle) [data-testid=sample-grid] { word-spacing: -.32em }
+}

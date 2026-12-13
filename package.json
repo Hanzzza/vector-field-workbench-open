@@ -1,14 +1,14 @@
 {
   "name": "vector-field-app",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "predev": "node scripts/notices.mjs",
     "dev": "vite",
-    "build": "vite build && node scripts/precache.mjs",
-    "build:release": "vite build && node scripts/precache.mjs --with-source",
+    "build": "vite build && node scripts/precache.mjs && node scripts/portable.mjs",
+    "build:release": "vite build && node scripts/precache.mjs --with-source && node scripts/portable.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

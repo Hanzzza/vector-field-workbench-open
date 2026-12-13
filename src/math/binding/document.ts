@@ -1,4 +1,5 @@
 import type { Diagnostic, EditorId, FieldDocument, Node, Source, Span, Suggestion } from '../../contracts'
+import { definitionRow } from '../language/dialect'
 import { parse } from '../language/parse'
 import { reserved } from '../language/functions'
 import { splitVector } from '../language/vector'
@@ -226,7 +227,7 @@ function inspect(doc: FieldDocument): Analysis {
   for (const [name, row] of rows) {
     const node = scalar(
       'definitions',
-      { ...doc.definitions, text: row.text },
+      definitionRow(doc.definitions, row.text),
       row.offset,
       'definition:' + name,
     )

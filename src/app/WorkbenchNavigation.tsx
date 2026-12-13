@@ -1,3 +1,4 @@
+import { legalURL } from '../platform/distribution'
 import { useLanguage } from '../platform/locale'
 import { ui } from '../platform/messages'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
@@ -239,7 +240,7 @@ export function ShortcutCard({ open, toggle }: { open: boolean; toggle: () => vo
           <p>{ui('二维 · 拖动平移，滚轮以指针为中心缩放，双击复位。单击可锁定探针。')}</p>
           <p>{ui('三维 · 拖动旋转，右键平移，滚轮缩放。单击箭头或切片查询坐标。')}</p>
           <small>{ui('编辑公式或输入数值时，按键留给输入框。')}</small>
-          <a className="source-link" href="./legal.html" target="_blank" rel="noopener noreferrer">
+          <a className="source-link" href={legalURL} target="_blank" rel="noopener noreferrer">
             {zh ? '源码与许可' : 'Source & license'} · GPLv3 ↗
           </a>
         </div>

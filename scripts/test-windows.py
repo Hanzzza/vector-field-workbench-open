@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp, socket.socket() as occupied:
     (root / 'check.json').write_bytes(b'{}')
     (work / 'outside.js').write_bytes(b'private')
     try:
-        occupied.bind(('127.0.0.1', 8080))
+        occupied.bind(('127.0.0.1', 49139))
         occupied.listen()
     except OSError:  # already occupied on this host
         pass
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as temp, socket.socket() as occupied:
             proc.wait(timeout=8)
             raise RuntimeError((url + proc.stdout.read()).decode('utf-8', errors='replace')[:900])
         port = int(url.split(b':')[-1].split(b'/')[0])
-        assert 8080 < port < 8180
+        assert 0 < port < 65536 and port != 49139
         assert request(port, '/') == (200, 'text/html', (root / 'index.html').read_bytes())
         with socket.create_connection(('127.0.0.1', port), timeout=4):  # idle preconnect
             assert request(port, '/sw.js?test=1', 'HEAD') == (200, 'text/javascript', b'')

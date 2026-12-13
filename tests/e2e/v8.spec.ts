@@ -34,8 +34,7 @@ async function shot(p: Page, i: TestInfo, name: string) {
       const r = document.querySelector(selector)?.getBoundingClientRect()
       return r ? [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10) : null
     }
-    const croppedMath = [...document.querySelectorAll('math-field')]
-      .map((el) => el.shadowRoot?.querySelector('[part=content]'))
+    const croppedMath = [...document.querySelectorAll('.eq-body')]
       .filter((el) => el && el.scrollWidth > el.clientWidth + 2).length
     const elements = document.querySelectorAll<HTMLElement>(
       'button,.columns,.samples,.probe,.probe-metric,.hud-main,.mast,.model-band,.coord-number span,.preset-menu,.preview-meta,.preset-formula',
@@ -45,7 +44,7 @@ async function shot(p: Page, i: TestInfo, name: string) {
       viewport: [innerWidth, innerHeight],
       document: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
       plot: rect('.plot,.volume-plot'),
-      first: rect('#rail-0 [data-source] .source-editor'),
+      first: rect('#rail-0 [data-source] .eq-card'),
       modes: rect('.display-modes'),
       probe: rect('.probe'),
       overflow: [...elements]

@@ -1,9 +1,10 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { build } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { preset, download, bytes, openDetails, source } from '../fixtures/mvpb-browser'
+import { preset, download, bytes, openDetails } from '../fixtures/mvpb-browser'
 
 test.use({ viewport: { width: 1440, height: 900 }, trace: 'off' })
 const radio = (p: Page, name: string) => p.getByRole('radio', { name, exact: true })
@@ -285,13 +286,13 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   }
   await button(page, '放大视图').click()
   await expect(cache(page)).toHaveCount(0)
-  await source(page).fill('a*cos(t)*x-0.5*y')
+  await (await openSource(page)).fill('a*cos(t)*x-0.5*y')
   await play(page)
   await stop(page)
   await page.getByLabel('a 滑块').press('ArrowRight')
   await expect(cache(page)).toHaveCount(0)
   await play(page)
-  await source(page).fill('x+')
+  await (await openSource(page)).fill('x+')
   await expect(cache(page)).toHaveCount(0)
   await expect(hud(page)).toContainText('待修复')
   await preset(page, '含时扭转场')
@@ -304,8 +305,11 @@ test('取消、Esc、重新计算、探针与导出时刻一致、公式/参数/
   expect(projected).toContain('data-field-time="10"')
   expect(projected).not.toMatch(/<image\b|data:image/i)
   if (evidence) await writeFile(join(evidence, 'cached-3d.svg'), projected)
+  const posts = await messages(page)
   await button(page, 'XY').click()
-  await expect(cache(page)).toHaveCount(0)
+  await expect(button(page, 'XY')).toHaveAttribute('aria-pressed','true')
+  await expect(cache(page)).toBeVisible()
+  expect(await messages(page)).toBe(posts)
 })
 
 test('轻模式无需帧池，96 帧档与区间变更按场景生效', async ({ page }) => {

@@ -17,7 +17,7 @@ function labels(node: Node): Node {
   if (node.kind === 'negate' || node.kind === 'call') return { ...node, child: labels(node.child) }
   return node
 }
-const notation = (node: Node) => toLatex(labels(node))
+export const notation = (node: Node) => toLatex(labels(node))
 export function committedFormula(doc: FieldDocument) {
   const a = analyze(doc)
   const latex = a.potential
@@ -147,7 +147,7 @@ export const StageFormula = memo(function StageFormula({ document: doc }: { docu
         {definitions.length > 0 && (
           <span>
             {definitions.length} <span className="measure-word">{ui('个')}</span>
-            {countLabel}
+            <span className="definition-unit">{countLabel}</span>
           </span>
         )}
         <svg

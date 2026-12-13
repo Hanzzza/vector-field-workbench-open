@@ -1,10 +1,8 @@
-import { choose } from '../fixtures/choose'
+import { openSource } from '../fixtures/equations'
 import { expect, test } from '@playwright/test'
 import { benchmarkSource } from '../fixtures/mvpa'
 import type { Locator, Page } from '@playwright/test'
 
-const editor = (page: Page, label: string) =>
-  page.getByRole('textbox', { name: label + ' 源码', exact: true })
 // Select the whole CodeMirror document, including its last line, before replacing it
 // with one paste transaction so Undo can restore the preceding definitions atomically.
 async function replaceDefinitions(box:Locator, text:string) {
@@ -32,10 +30,10 @@ async function point(page: Page, x: number, y: number) {
 }
 test('前向定义、可达参数、定义域追溯、循环保留画布', async ({ page }) => {
   await page.goto('/?lang=zh#workbench')
-  const def = editor(page, '中间变量定义')
+  const def = await openSource(page, '中间变量定义')
   await replaceDefinitions(def, 'r = sqrt(q)\nq = x^2+a*y^2\nunused = ln(-1)+k')
-  await editor(page, 'P').fill('-y/r')
-  await editor(page, 'Q').fill('x/r')
+  await (await openSource(page, 'P')).fill('-y/r')
+  await (await openSource(page, 'Q')).fill('x/r')
   await point(page, 3, 4)
   await expect(page.getByTestId('probe-values')).toContainText('(-0.8, 0.6)')
   await expect(page.getByLabel('a 滑块')).toHaveValue('1')
@@ -58,13 +56,13 @@ test('整式、基向量互换、整式修复撤销与三维原文保留', async
   await page.goto('/?lang=zh#workbench')
   const swap = page.getByRole('button', { name: '切换到单行整式' })
   await swap.click()
-  const full = editor(page, '向量整式')
-  await choose(page.getByLabel('向量整式 输入格式'), 'latex')
+  const full = await openSource(page, '向量整式')
   await full.fill('F(x,y)=-y\\hat{i} + x\\hat{j}')
   await expect(page.getByTestId('probe-values')).toContainText('(-2, 1)')
   await page.getByRole('button', { name: '切换到 P/Q 分框' }).click()
-  await expect(editor(page, 'P')).toHaveText('-y')
+  await expect((await openSource(page, 'P'))).toHaveText('-y')
   await swap.click()
+  await openSource(page, 'vector')
   await full.fill('\\langle -y, \\sni(x) \\rangle')
   await page.getByRole('button', { name: '切换到 P/Q 分框' }).click()
   await expect(page.getByText(/已保留原文/)).toBeVisible()
@@ -76,11 +74,11 @@ test('整式、基向量互换、整式修复撤销与三维原文保留', async
   await full.fill('(-y, x, z)')
   await expect(page.getByTestId('sample-grid')).toContainText('13 × 13 × 13')
   await page.getByRole('button', { name: '切换到 P/Q/R 分框' }).click()
-  await expect(editor(page,'R')).toHaveText('z')
+  await expect((await openSource(page, 'R'))).toHaveText('z')
 })
 test('歧义记忆、撤销回退、跨刷新与清除', async ({ page }) => {
   await page.goto('/?lang=zh#workbench')
-  const p = editor(page, 'P'),
+  const p = await openSource(page, 'P'),
     remember = page.getByLabel('本会话记住')
   await p.fill('xy')
   await expect(remember).not.toBeChecked()
@@ -98,6 +96,7 @@ test('歧义记忆、撤销回退、跨刷新与清除', async ({ page }) => {
   await p.fill('sin(xy)')
   await expect(choose).toBeVisible()
   await page.reload()
+  await openSource(page)
   await p.fill('xy')
   await expect(p).toHaveText('x*y')
   await page.getByRole('button', { name: '清除会话记忆' }).click()
@@ -121,8 +120,8 @@ test('滑块范围、精确值与共享时间轴只发送槽值，保留同名�
     })
   })
   await page.goto('/?lang=zh#workbench')
-  await replaceDefinitions(editor(page, '中间变量定义'), 'q = a*t')
-  await editor(page, 'P').fill('q')
+  await replaceDefinitions((await openSource(page, '中间变量定义')), 'q = a*t')
+  await (await openSource(page, 'P')).fill('q')
   await expect(page.getByTestId('probe-values')).toContainText('(0, 1)')
   const time = page.getByRole('slider', { name: '时间轴 t' })
   const plans = await page.locator('html').getAttribute('data-full-plans')
@@ -149,16 +148,16 @@ test('滑块范围、精确值与共享时间轴只发送槽值，保留同名�
   await expect(time).toHaveValue(stopped)
   await expect(page.locator('html')).toHaveAttribute('data-full-plans', plans!)
   expect(Number(await page.locator('html').getAttribute('data-slot-changes'))).toBeGreaterThanOrEqual(4)
-  await editor(page, 'P').fill('q+a')
+  await (await openSource(page, 'P')).fill('q+a')
   await expect(slider).toHaveValue('3')
   await page.getByLabel('参数名称').fill('speed')
   await page.getByRole('button', { name: '声明参数', exact: true }).click()
-  await editor(page, 'Q').fill('speed')
+  await (await openSource(page, 'Q')).fill('speed')
   await expect(page.getByLabel('speed 滑块')).toHaveValue('1')
 })
 test('512 字符，从真实编辑事件到诊断及已验证候选可见', async ({ page, browser }, info) => {
   await page.goto('/?lang=zh#workbench')
-  const p = editor(page, 'P')
+  const p = await openSource(page, 'P')
   await expect(page.getByText('离线就绪', { exact: true })).toBeVisible()
   await p.evaluate((el) => {
     const main = document.querySelector('main')!

@@ -4,7 +4,6 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 export const samples = (page: Page) => page.getByRole('region', { name: '采样结果' })
 export const grid = (page: Page) => page.getByTestId('sample-grid')
-export const source = (page: Page) => page.getByRole('textbox', { name: 'P 源码', exact: true })
 export async function openDetails(page: Page, title: string) {
   const summary = page.locator('summary', { hasText: title })
   if (!(await summary.evaluate((e) => e.parentElement!.hasAttribute('open')))) await summary.click()

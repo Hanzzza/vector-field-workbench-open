@@ -21,4 +21,5 @@ def launchers():
     for ext, mime in MIME.items():
         assert f"'.{ext}' = '{mime}" in script
     assert '[Net.IPAddress]::Loopback' in script and 'Start-Process $url' in script
+    assert '@(49139, 0)' in script and '$listener.LocalEndpoint.Port' in script
     return files

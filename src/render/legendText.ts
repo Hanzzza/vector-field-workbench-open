@@ -9,6 +9,7 @@ const words = {
   真实比例: 'Proportional',
   对数长度: 'Logarithmic',
   场强渐变: 'Magnitude',
+  切片轮廓: 'Slice outline',
   切片投影流线: 'Projected streamlines',
   标量旋度: 'Scalar curl',
   '势 f': 'Potential f',

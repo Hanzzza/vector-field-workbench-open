@@ -12,20 +12,10 @@ import { cubeFrame, normalIndex } from '../field/space'
 import { headRadius, type VolumeFigure, type SpatialStroke } from './volume-figure'
 import { TrailFlares } from './trail-flares'
 import { StreamRibbons } from './stream-ribbons'
-import { orientation } from './orientation'
+import { compassLayout, viewDirection, type ViewTarget } from './orientation'
 import { drawOverlay, projectedSvg } from './volume-export'
 
-export type AxialView = 'XY' | 'XZ' | 'YZ' | 'iso'
-export function alignedView(orbit: Orbit): AxialView | undefined {
-  if (!orbit.orthoHeight) return
-  const dir = new T.Vector3(...orbit.eye).sub(new T.Vector3(...orbit.target)).normalize()
-  const close = (x: number, y: number, z: number) =>
-    dir.distanceToSquared(new T.Vector3(x, y, z).normalize()) < 1e-9
-  if (close(0, 0, 1)) return 'XY'
-  if (close(0, -1, 0)) return 'XZ'
-  if (close(1, 0, 0)) return 'YZ'
-  if (close(1, -1, 1)) return 'iso'
-}
+export { alignedView, type AxialView } from './orientation'
 export class VolumeView {
   private readonly renderer: T.WebGLRenderer
   private readonly scene = new T.Scene()
@@ -67,6 +57,7 @@ export class VolumeView {
   private size = { w: 1, h: 1 }
   private revision = -1
   private observer: ResizeObserver
+  private readonly dialView = new T.Matrix4().makeScale(0, 0, 0)
   private flight = 0
   private display?: T.Camera
   constructor(
@@ -75,6 +66,7 @@ export class VolumeView {
     orbit: Orbit,
     private onCamera: (o: Orbit) => void,
     private onState: (s: string) => void,
+    private onOrientation?: (tips: ReturnType<typeof compassLayout>) => void,
   ) {
     this.depth.apply(this.material)
     this.scene.add(this.ribbons, this.flares)
@@ -156,9 +148,8 @@ export class VolumeView {
     }
     advance(start)
   }
-  align(plane: AxialView) {
-    const direction =
-      plane === 'XY' ? [0, 0, 1] : plane === 'XZ' ? [0, -1, 0] : plane === 'YZ' ? [1, 0, 0] : [1, -1, 1]
+  align(plane: ViewTarget) {
+    const direction = viewDirection(plane)
     const target = this.controls.target
     const distance = Math.max(0.05, target.distanceTo(this.camera.position))
     const eye = new T.Vector3(...direction).normalize().multiplyScalar(distance).add(target).toArray() as XYZ
@@ -475,7 +466,10 @@ export class VolumeView {
     c.setTransform(this.overlay.width / w, 0, 0, this.overlay.height / h, 0, 0)
     c.clearRect(0, 0, w, h)
     drawOverlay(c, this.fig, this.matrix(camera), w, h)
-    orientation(c, this.fig, camera.matrixWorldInverse, w, h)
+    if (this.onOrientation && !this.dialView.equals(camera.matrixWorldInverse)) {
+      this.dialView.copy(camera.matrixWorldInverse)
+      this.onOrientation(compassLayout(this.dialView))
+    }
     this.canvas.dataset.drawnRevision = String(this.revision)
     this.canvas.dataset.paintMs = String(performance.now() - start)
     this.canvas.dataset.frame = String(Number(this.canvas.dataset.frame ?? 0) + 1)
@@ -619,6 +613,7 @@ export class VolumeView {
     if((fig.luminous || fig.style.particlesOnly) && fig.style.theme === 'dark') lineMaterial.opacity=.5
     this.segments = new T.LineSegments(geo, lineMaterial)
     this.scene.add(this.segments)
+    this.canvas.dataset.arrowCount = String(n)
     this.canvas.dataset.instances = String(fig.arrows.filter((a) => a.index >= 0).length)
     this.canvas.dataset.globalSegments = String(fig.strokes.filter((s) => s.kind === 'global').length)
     this.canvas.dataset.lines = String(fig.strokes.filter((s) => s.kind === 'streamline').length)
@@ -673,7 +668,6 @@ export class VolumeView {
   // replaces this.fig. Keep output dimensions independent of the captured frame.
   freezeProjection() {
     const fig = this.fig!
-    const drawing = fig.luminous ? { ...fig, arrows: [...fig.arrows, ...fig.projectionMarks] } : fig
     // Match PNG and the saved orbit, even during the 245 ms camera transition.
     const camera = this.camera
     const matrix = this.matrix(camera)
@@ -681,7 +675,7 @@ export class VolumeView {
     const direction = camera.getWorldDirection(new T.Vector3()).negate().toArray() as XYZ
     const { w, h } = this.size
     return (width: number, height: number) =>
-      projectedSvg(drawing, matrix, width, height, w / h, position, direction, w)
+      projectedSvg(fig, matrix, width, height, w / h, position, direction, w)
   }
   private glowTick=0
   private glowPhase=0

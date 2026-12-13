@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Reproducible Web release and verification. Run from the application root."""
 import argparse
+import base64
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from xml.etree import ElementTree
 import zipfile
 from windows_package import launchers
 
-VERSION = '0.8.1'
+VERSION = '0.8.2'
 OUT = Path('artifacts')
 PROOF = OUT / 'verification'
 DIST = Path('dist')
@@ -20,35 +21,26 @@ SOURCE = f'vector-field-workbench-source-{VERSION}.zip'
 SITE = OUT / f'vector-field-workbench-site-{VERSION}.zip'
 INTRO = f"""Vector Field Workbench / 向量场工作台 {VERSION}
 
-Windows 10/11: Extract All, then double-click start-windows.bat. Keep the window open.
-The browser opens on this computer only. If blocked, see README.md or use the online app.
-macOS / Linux: In the folder containing dist, run the python3 command below, then open
-http://127.0.0.1:8080/#workbench . Wait for Offline ready before stopping the server.
-For instant access on a connected PC, install the app in Edge or Chrome from
-https://hanzzza.github.io/vector-field-workbench-open/#workbench .
+1. Extract the entire Web ZIP. Double-click open-workbench.html.
+   No server, terminal, network connection or installation is needed.
+   Use an up-to-date Edge or Chrome. 3D requires WebGL 2.
+2. If local HTML is restricted, try start-windows.bat or install from the website.
+   The Windows launcher selects an available port. Keep its window open during use.
+3. The workbench opens in English. Select 中文 for Chinese. Double-click an equation
+   to edit it. Save your work with Export scene JSON before changing computers.
+   See README.md for optional developer commands.
 
-1. 选择「全部解压」。Windows 10/11 用户双击 start-windows.bat 即可进入工作台。
-   保持窗口开启。启动器会选择空闲端口。若被系统拦截，请参阅 README.zh-CN.md。
-2. macOS / Linux 用户可在包含 dist 的目录用 Python 3 启动
-   python3 -m http.server 8080 --bind 127.0.0.1 --directory dist
+1. 右键选择「全部解压」，双击 open-workbench.html。无需联网、启动服务或输入命令。
+   推荐新版 Edge 或 Chrome。三维视图需要 WebGL 2。点顶栏「中文」切换语言。
+2. 如果电脑限制本地 HTML，Windows 可双击 start-windows.bat 备用。
+   它会自动选取可用端口。使用时保持窗口开启，关闭窗口即停止服务。
+   遇到系统策略拦截请保留防护，改用在线安装或联系管理员。
+3. 双击公式编辑，点「源码」可粘贴文本或 LaTeX。三维视图右下角双击轴球对齐，再双击翻转。
+   请导出场景 JSON 保留可编辑结果。更多操作见 README.zh-CN.md 及 docs/guide.zh-CN.md。
 
-   Windows 已装 Python 时，也可以手动运行
-   py -m http.server 8080 --bind 127.0.0.1 --directory dist
-
-3. 手动启动时，在浏览器中访问 http://127.0.0.1:8080/ 。首次访问为英文，点右上角「中文」可切换并记住语言。
-   若浏览器拦截声音，点 Play with sound（有声重播）即可。点 Skip intro（跳过片头）或按 Esc 留在首页，向下滚动试用旋转场。
-   点 Open workbench（进入工作台），或直接访问 http://127.0.0.1:8080/#workbench 。
-   请将这个端口留给工作台。若 8080 已占用，把命令和网址里的 8080 一起换成其他空闲端口。
-   等到工作台顶栏显示 Offline ready（离线就绪），即可在终端按 Ctrl+C 停服。窄窗口可将鼠标移到站名旁的状态圆点查看。
-   首次打开只需本地服务。缓存完成后，即使关闭本地服务、断开网络，也可从同一浏览器配置文件和地址重新打开。
-   如果浏览器清除了站点数据，请重新执行第 2 步。直接双击 HTML 无法初始化离线缓存。
-
-从「经典场预设」开始。方向键移动预览，Enter 载入，Esc 返回。
-点「表达式」输入公式，点「显示」选择箭头、变密度、流线、流动粒子或光迹。
-选择「光迹」观察场线方向，选择「流动粒子」观察粒子怎样随场移动。顶栏「导出」可保存 PNG、SVG、GIF 或 APNG。
-把指针移到二维画布可查看局部方向，单击可锁定。按 R 复位，按 ? 查看操作说明。
-在「分析」里导出图像或场景。可在「分析 → 场景文件与 LaTeX」导入 docs/examples 下的三个示例。中文介绍见 README.zh-CN.md，操作与计算约定见 docs/guide.zh-CN.md，源码下载见首页底部「源码与许可」，也可直接解压 dist/{SOURCE}。
-GPL-3.0-only · See LICENSE, NOTICE and THIRD_PARTY_LICENSES.md. Source included in dist/{SOURCE}.
+Online / 在线 https://hanzzza.github.io/vector-field-workbench-open/#workbench
+Source / 源码 dist/{SOURCE}
+GPL-3.0-only · See LICENSE, NOTICE and THIRD_PARTY_LICENSES.md.
 """
 
 
@@ -123,6 +115,13 @@ def static_checks():
     app = Path('src/app/App.tsx').read_text(encoding='utf-8')
     assert f'v{VERSION}<' in app
     print('Versions aligned, no nested repository.')
+    standalone = (OUT / 'open-workbench.html').read_text(encoding='utf-8')
+    chunks = re.findall(r'<script src="data:text/javascript;charset=utf-8;base64,([^"]+)"></script>', standalone)
+    assert len(chunks) == 1 and standalone.count('data:font/woff2') == 20
+    program = base64.b64decode(chunks[0], validate=True).decode('utf-8')
+    assert not re.search(r'\beval\b|\bnew\s+Function\b|<select\b', program)
+    assert '8080' not in ''.join(Path(p).read_text(encoding='utf-8') for p in ('README.md','README.zh-CN.md','docs/guide.zh-CN.md'))
+    print('Portable HTML, inline program, embedded fonts and dynamic port strategy checked.')
     roots = ['src', 'public', 'scripts', 'dist']
     files = [p for root in roots for p in Path(root).rglob('*') if p.suffix in ('.ts', '.js', '.tsx', '.mjs', '.html')]
     files.append(Path('index.html'))
@@ -212,6 +211,7 @@ def release(origin, pack):
     print('Precache SHA-256 verified for', len(registered), 'assets.')
     contents = {**{'dist/' + k: v for k, v in assets.items()}, '使用说明.txt': INTRO.encode()}
     contents.update(launchers())
+    contents['open-workbench.html'] = (OUT / 'open-workbench.html').read_bytes()
     for k in ['README.md', 'README.zh-CN.md', 'docs/guide.zh-CN.md', 'CONTRIBUTING.md', 'SECURITY.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_LICENSES.md']:
         contents[k] = Path(k).read_bytes()
     for scene in sorted(Path('docs/examples').glob('*.json')):

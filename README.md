@@ -1,10 +1,12 @@
-# Vector Field Workbench 0.8.1
+# Vector Field Workbench 0.8.2
 
 **English** · [简体中文](README.zh-CN.md)
 
 **[Try it online](https://hanzzza.github.io/vector-field-workbench-open/)　·　[Open the workbench directly](https://hanzzza.github.io/vector-field-workbench-open/#workbench)**
 
 **Windows 10/11** · In Edge or Chrome, click **Install app** in the address bar and choose a desktop shortcut if offered. Open the workbench and wait for **Offline ready** before disconnecting. No ZIP, commands, Python or Node.js required.
+
+**Fully offline** · [Get the Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.2/vector-field-workbench-web-0.8.2.zip), extract it and double-click **`open-workbench.html`**. No installation, server or port required.
 
 **What does a vector field look like in motion?** Enter an equation, follow the flow in 2D or 3D, then click a point to measure the field strength, divergence and curl. Everything runs locally in your browser.
 
@@ -32,29 +34,32 @@ Save a scene as raw JSON, or use the examples in `docs/examples/` in the Web pac
 
 Use the [direct link](https://hanzzza.github.io/vector-field-workbench-open/#workbench) to skip the intro. Switch languages in the top bar. If the installation icon is missing, check the Apps menu in [Edge](https://learn.microsoft.com/en-us/microsoft-edge/progressive-web-apps/ux) or **Cast, save, and share** in [Chrome](https://support.google.com/chrome/answer/9658361?hl=en). You can pin the installed app from Start. A bookmark in the same browser profile works offline too. On narrow screens, hover over the status dot. Clearing site data requires a new online visit. 3D requires WebGL 2.
 
-### 2. Take the Web ZIP to an offline PC
+### 2. Open the offline copy
 
-Download the [Windows-ready Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.1/vector-field-workbench-web-0.8.1.zip) on a connected device and transfer it. Choose **Extract All**, open the extracted folder and double-click **`start-windows.bat`**. Keep its window open while working. It uses Windows PowerShell, listens only on this computer and opens your default browser. Close the window to stop it. Keep the two launcher files next to `dist`. GitHub’s **Source code** archives require a separate build.
+Transfer the [Web ZIP](https://github.com/Hanzzza/vector-field-workbench-open/releases/download/v0.8.2/vector-field-workbench-web-0.8.2.zip), choose **Extract All**, then double-click **`open-workbench.html`** in the top folder. It opens directly in the workbench, even without internet. Use a recent Edge or Chrome. The file copy stays on this version. Save your scene as JSON before upgrading and keep the folder together for access to source and license files.
 
 | If you see… | Try this |
 | --- | --- |
-| `py` or `python3` is not recognized | Double-click the launcher. Python is optional. |
-| Cannot find `dist` | Extract the entire Web ZIP. Open the inner folder containing both launchers and `dist`. Opening `index.html` directly will not work. |
-| SmartScreen or PowerShell blocks a file | Keep system protection enabled. Use the online installation or ask your administrator to review the official ZIP and its SHA-256 checksum. |
-| Port 8080 is in use | The launcher tries 8081 and up. Use the URL in its window, or change both the command and the URL if starting manually. |
+| No offline entry | Choose the ZIP with `-web-` in its name. The site package is for hosting. The source archives are for development. |
+| Code instead of the app | Extract first, then right-click the HTML file and choose **Open with → Edge** or **Chrome**. |
+| Local HTML is restricted | On Windows, double-click `start-windows.bat`. It chooses a free port. Keep the window open while working. |
+| Cannot find `dist` | Extract the entire Web ZIP and keep the two launchers together with `dist`. |
+| SmartScreen or PowerShell blocks the launcher | Keep system protections enabled. Use the web installation or ask your administrator to verify the official ZIP and checksum. |
+| Port busy, or `py` or `python3` missing | Open `open-workbench.html`. It needs neither a port nor Python. |
 
-### 3. Optional terminal commands
+<details>
+<summary>3. Optional developer commands and source builds</summary>
 
-In Explorer, open the folder containing `dist`, type `cmd` in the address bar and press Enter, or right-click **Open in Terminal**. Pick one command supported by your system.
+In Explorer, go to the folder containing `dist`. Type `cmd` in the address bar and press Enter, or right-click **Open in Terminal**. Pick one command.
 
 | Environment | Command |
 | --- | --- |
 | Windows PowerShell | `.\start-windows.bat` |
-| Windows with Python 3 | `py -m http.server 8080 --bind 127.0.0.1 --directory dist` |
-| macOS / Linux with Python 3 | `python3 -m http.server 8080 --bind 127.0.0.1 --directory dist` |
-| Node.js with npm (first use may download the server) | `npx http-server@14.1.1 dist -a 127.0.0.1 -p 8080 -c-1` |
+| Windows with Python 3 | `py -m http.server 0 --bind 127.0.0.1 --directory dist` |
+| macOS / Linux with Python 3 | `python3 -m http.server 0 --bind 127.0.0.1 --directory dist` |
+| Node.js 22.12+ with npm (first use may download Vite) | `npx vite@7.3.8 preview --host 127.0.0.1 --port 0` |
 
-For manual servers, open [the local workbench](http://127.0.0.1:8080/#workbench). Reserve this origin for the app. Press Ctrl+C to stop the server.
+Port `0` requests an available port. Copy the actual URL printed by the terminal. It may change between sessions. Press Ctrl+C to stop the server.
 
 **Run from source.** With Node.js 22.12+ and npm installed, run these commands in the directory containing `package.json`.
 
@@ -65,15 +70,18 @@ npm run dev
 
 Open the address printed by Vite. Choose **Skip intro** and **Open workbench**. Use the top bar to switch languages. To preview a production build, run `npm run build` and then `npm run preview`.
 
+</details>
+
 ## First experiment
 
 In the rotation field **F(x, y) = (−y, x)**, probe **(1, 0)** and **(2, 0)**. Both vectors point up, but the second is twice as long. The divergence stays at **0** and the scalar curl stays at **2**. Switch to **Streamlines** to see the concentric circles. Each vector is tangent to the circle through its point.
 
 ## What you can explore
 
-- **Direction and strength.** Switch between a grid, variable-density arrows, streamlines, particles and trails. Rotate a 3D field or inspect a slice.
+- **Direction and strength.** Switch between a grid, variable-density arrows, streamlines, particles and trails. Rotate a 3D field or inspect a slice. Double-click an axis in the lower right to align the view, then double-click again to flip it. Double-click the center to return to the isometric view.
+- **Slices.** **3D plane** toggles a plane in the volume. In light trails, the plane starts as an outline. Use the badge on the plot to show slice arrows or remove the plane. **2D map** opens a separate flat view.
 - **Time.** Streamlines hold time fixed. Seed a pathline to follow a point through a changing field. Display particles can respawn and use compressed speeds.
-- **Equations.** Enter components or a scalar potential in plain text or LaTeX. Probe individual points and inspect undefined samples.
+- **Equations.** Double-click any component, definition or potential to edit the math. On touchscreens, tap once. On a keyboard, press Enter. Renaming a definition updates its references together. Choose **Source** to paste plain text, LaTeX or several definitions at once. Probe individual points and inspect undefined samples.
 - **Export and sharing.** Save an editable scene as JSON, export PNG or SVG, or make a GIF or APNG. Scene links include equations and parameters. Review them before sharing and use a host your recipient can reach.
 
 ## How it works
@@ -88,4 +96,4 @@ Created by [Hanzzza](https://github.com/Hanzzza) with AI assistance in implement
 
 The original project is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`) and comes without warranty. See the [project notice](NOTICE) and [third-party notices](THIRD_PARTY_LICENSES.md). Download the corresponding source under **Source & license** in the compiled release. See the [release instructions](CONTRIBUTING.md#release) for packaging and verification.
 
-[Back to top](#vector-field-workbench-081) · [简体中文](README.zh-CN.md)
+[Back to top](#vector-field-workbench-082) · [简体中文](README.zh-CN.md)

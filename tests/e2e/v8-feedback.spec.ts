@@ -1,7 +1,8 @@
+import { openSource } from '../fixtures/equations'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { bytes, download, openDetails, preset, source, trackWorkers } from '../fixtures/mvpb-browser'
+import { bytes, download, openDetails, preset, trackWorkers } from '../fixtures/mvpb-browser'
 import { choose } from '../fixtures/choose'
 import { measureOrbit } from '../fixtures/volume-orbit'
 
@@ -243,7 +244,7 @@ test('有效公式适配根号、长整式与势函数，错误草稿只标记�
   const rail = p.locator('.equation-rail')
   await expect(rail.locator('.stage-math')).toHaveAttribute('data-latex', /\\nabla\\Phi/)
   await preset(p, '点源（三维截面）')
-  await source(p).fill(
+  await (await openSource(p)).fill(
     'sqrt(1+sqrt(x^2+y^2))/(1+x^2)+sin(pi*x)*cos(pi*y)+sqrt(x^2+1)/(1+y^2)+cos(3*pi*x)*sin(5*pi*y)+sin(x+y)+cos(x-y)',
   )
   await ready(p)
@@ -267,20 +268,20 @@ test('有效公式适配根号、长整式与势函数，错误草稿只标记�
   expect(Math.min(details.above, details.below)).toBeGreaterThanOrEqual(0)
   // Opening the sheet must not send a line break back to the previous editor.
   const equation = await rail.getAttribute('aria-label')
-  await expect(source(p).locator('.cm-line')).toHaveCount(1)
+  await expect((await openSource(p)).locator('.cm-line')).toHaveCount(1)
   await rail.focus()
   await expect(rail).toBeFocused()
   await rail.press('Enter')
   await expect(p.locator('.formula-sheet .math-row').first()).toBeVisible()
   await p.keyboard.press('Escape')
   await expect(p.locator('.formula-sheet')).toBeHidden()
-  await expect(source(p).locator('.cm-line')).toHaveCount(1)
+  await expect((await openSource(p)).locator('.cm-line')).toHaveCount(1)
   await expect(rail).toHaveAttribute('aria-label', equation!)
   const html = await rail.innerHTML()
-  await source(p).fill('sqrt(')
+  await (await openSource(p)).fill('sqrt(')
   await expect(p.locator('.snapshot .stale-label')).toHaveText('保留的有效表达式')
   expect(await rail.innerHTML()).toEqual(html)
-  await source(p).fill('-y')
+  await (await openSource(p)).fill('-y')
   await ready(p)
   await expect(p.locator('.stale-label')).toHaveCount(0)
   await log(i, 'long-equation', details)

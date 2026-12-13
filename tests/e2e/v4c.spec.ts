@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -145,6 +146,6 @@ test('指针缩放、锁定/恢复、草稿改写反馈、标量图例与采样�
   await page.mouse.move(x + 28, y)
   expect(await at()).not.toEqual(after)
   await page.getByRole('navigation', { name: '控制栏分区' }).getByRole('button', { name: /^表达式$/ }).click()
-  await page.getByRole('textbox', { name: '标量势函数 f 源码' }).fill('x^2+y^2+1')
+  await (await openSource(page, '标量势函数 f')).fill('x^2+y^2+1')
   await expect(page.getByLabel('经典场预设')).toHaveAttribute('data-value', '-1')
 })

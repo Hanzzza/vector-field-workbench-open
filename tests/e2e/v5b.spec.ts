@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -73,8 +74,7 @@ test('检视器双端基准线、跨分区滚动跟随、真滑动指示与首�
 
 test('诊断快门悬停、减少动态效果及编辑焦点不劫持', async ({ page }, info) => {
   await onPage(page)
-  await choose(page.getByLabel('P 输入格式'), 'latex')
-  const editor = page.getByRole('textbox', { name: 'P 源码', exact: true })
+  const editor = await openSource(page, 'P')
   await editor.fill(brokenFraction.text)
   const fix = button(page, '补全 }'),
     help = page.getByRole('dialog', { name: '快捷键速查' })

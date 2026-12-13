@@ -14,7 +14,9 @@ export function SliceMap({
   slice,
   style,
   pick,
+  expanded,
 }: {
+  expanded?: boolean
   slice: NonNullable<SampleBatch['slice']>
   style: PlotStyle
   pick: (p: XYZ) => void
@@ -47,7 +49,7 @@ export function SliceMap({
     paint(canvas.current!, f, Math.round(size[0] * d), Math.round(size[1] * d))
   }, [size, slice, geom, style, colors, language])
   return (
-    <div className="slice-figure">
+    <div className="slice-figure" data-expanded={expanded || undefined}>
       <strong>
         {slice.plane.mode === 'densityB'
           ? ui('切片投影流线')

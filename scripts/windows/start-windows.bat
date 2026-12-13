@@ -6,7 +6,7 @@ title Vector Field Workbench
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "%~dp0start-windows.ps1"
 if errorlevel 1 (
   echo.
-  echo Extract the entire Web ZIP. See README.md for installation and policy help.
+  echo Extract the whole Web ZIP and double-click open-workbench.html.
   echo Online: https://hanzzza.github.io/vector-field-workbench-open/#workbench
   if not defined VF_TEST_NO_BROWSER pause
   exit /b 1

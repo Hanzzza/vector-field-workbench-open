@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { test, expect } from '@playwright/test'
 import { createServer } from 'node:http'
 import { readdir, readFile } from 'node:fs/promises'
@@ -46,7 +47,7 @@ test('服务器停机并切换离线后，重载、公式、Worker、Canvas 和�
       const key=(await caches.keys()).find(name=>name.startsWith('vector-field:'))!
       return (await (await caches.open(key)).keys()).map(req=>new URL(req.url).pathname).sort()
     })
-    expect(entries).toEqual([...server.assets.keys()].filter(path=>path!=='/sw.js' && path!=='/vector-field-workbench-source-0.8.1.zip').sort())
+    expect(entries).toEqual([...server.assets.keys()].filter(path=>path!=='/sw.js' && path!=='/vector-field-workbench-source-0.8.2.zip').sort())
     expect(entries.filter(path=>path.endsWith('.woff2'))).toHaveLength(20)
     expect(entries.some(path=>path.includes('/sample.worker-'))).toBe(true)
     expect(entries.some(path=>path.includes('/mathlive-'))).toBe(true)
@@ -68,10 +69,11 @@ test('服务器停机并切换离线后，重载、公式、Worker、Canvas 和�
     await notice.close()
     await page.keyboard.press('Escape')
     const canvas=page.locator('canvas'), old=await canvas.evaluate(c=>(c as HTMLCanvasElement).toDataURL())
-    await page.getByRole('textbox',{name:'P 源码'}).fill('x*y')
+    await (await openSource(page, 'P')).fill('x*y')
     await expect(page.getByTestId('probe-values')).toContainText('(2, 1)')
     expect(await canvas.evaluate(c=>(c as HTMLCanvasElement).toDataURL())).not.toBe(old)
     const p=page.getByRole('region',{name:'P 分量'})
+    await p.getByRole('button',{name:'编辑公式'}).click()
     await expect(p.locator('math-field')).toBeVisible()
     await expect.poll(()=>page.evaluate(async()=>{await document.fonts.ready
       return [...document.fonts].some(f=>f.status==='loaded' && /KaTeX/.test(f.family))
@@ -99,7 +101,7 @@ test('完整新版本等待激活，当前草稿与画布保持可用',async({pa
     await page.goto(server.url + '/#workbench')
     await page.getByRole('button',{name:'切换到中文',exact:true}).click()
     await expect(page.getByText('离线就绪',{exact:true})).toBeVisible()
-    const P=page.getByRole('textbox',{name:'P 源码'})
+    const P=await openSource(page, 'P')
     await P.fill('7*x')
     await expect(page.getByTestId('probe-values')).toContainText('(7, 1)')
     const sw=server.assets.get('/sw.js')!.toString().replace(/(const name = prefix \+ ')([a-f0-9]+)/,'$1update-$2')
@@ -113,11 +115,18 @@ test('完整新版本等待激活，当前草稿与画布保持可用',async({pa
     const q = page.getByRole('region',{name:'Q 分量'}), work = q.locator('math-field')
     await q.getByRole('button',{name:'编辑公式'}).click()
     await work.evaluate(el=>{ (el as HTMLElement & {value:string}).value = 'x+123' })
+    const defs=page.locator('[data-source=definitions]')
+    await defs.locator('[data-add-definition]').click()
+    await defs.locator('.definition-name').fill('radius')
+    await defs.locator('math-field').evaluate(el=>{ (el as HTMLElement & {value:string}).value = 'x+y' })
     await Promise.all([page.waitForEvent('domcontentloaded'),page.getByRole('button',{name:'立即更新'}).click()])
     await expect(P).toHaveText('7*x+')
     await expect(page.getByText('视图 125%')).toBeVisible()
     await expect.poll(()=>work.evaluate(el=>(el as HTMLElement & {value:string}).value)).toBe('x+123')
     await expect(q.getByRole('button',{name:'应用'})).toBeEnabled()
+    await expect(defs.locator('.definition-name')).toHaveValue('radius')
+    await expect.poll(()=>defs.locator('math-field').evaluate(el=>(el as HTMLElement & {value:string}).value)).toBe('x+y')
+    await expect(defs.getByRole('button',{name:'应用'})).toBeEnabled()
     await expect(page.getByTestId('probe-values')).toContainText('(7, 1)')
   } finally { await server.close() }
 })

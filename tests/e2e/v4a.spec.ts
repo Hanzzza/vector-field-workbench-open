@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -174,8 +175,8 @@ test('三维深度与切片、全局流线与方向锥矢量导出、场景还�
 })
 test('窄场强区间的分位着色与自适应长度；偶极子的对数长度封顶', async ({ page }, info) => {
   await page.goto('/?lang=zh#workbench')
-  await page.getByRole('textbox', { name: 'P 源码', exact: true }).fill('2.025+0.005*x')
-  await page.getByRole('textbox', { name: 'Q 源码', exact: true }).fill('0')
+  await (await openSource(page, 'P')).fill('2.025+0.005*x')
+  await (await openSource(page, 'Q')).fill('0')
   await page.getByText('已完成采样', { exact: true }).waitFor()
   await expect(page.getByLabel('色标范围')).toHaveAttribute('data-value', 'percentile')
   await expect(page.getByLabel('箭长模式')).toHaveAttribute('data-value', 'adaptive')

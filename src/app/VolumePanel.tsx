@@ -28,7 +28,9 @@ import { exactVelocity } from '../field/velocity'
 import { probeReader } from '../field/probe'
 import { depthProfile } from '../render/depth'
 import { volumeFigure } from '../render/volume-figure'
-import { VolumeView, alignedView } from '../render/volume-view'
+import { VolumeView } from '../render/volume-view'
+import { alignedTarget, alignedView } from '../render/orientation'
+import { ViewCompass, type CompassHandle } from './ViewCompass'
 import { DisplayModes, GridDensity, RelativeDensity } from './DisplayModes'
 import { VolumeDensityControls } from './VolumeDensityControls'
 import { defaultOrbit, defaultVolumeDensity } from '../scene/defaults'
@@ -86,15 +88,27 @@ export function VolumePanel({
   const gl = useRef<HTMLCanvasElement>(null),
     overlay = useRef<HTMLCanvasElement>(null),
     engine = useRef<VolumeView | null>(null)
+  const compass = useRef<CompassHandle>(null)
+  const [cameraTarget, setCameraTarget] = useState(() => alignedTarget(settings.orbit))
   const [aligned, setAligned] = useState(() => alignedView(settings.orbit))
   const [error, setError] = useState(''),
     [retry, setRetry] = useState(0),
     [sliceRequested, setFallback] = useState(false)
-  // Keep WebGL visible while sampling, or if a new scene removes the plane.
-  const fallback = sliceRequested && settings.volume.slice.axis !== 'off' && !!batch.slice
+  const volume = settings.volume, slice = volume.slice
+  const planeOn = slice.axis !== 'off'
+  // A pending reply must never resurrect an old plane, including its hit test.
+  const selected = batch.slice?.plane
+  const sliceData = planeOn && selected?.axis === slice.axis && selected.value === slice.value &&
+    selected.mode === slice.mode ? batch.slice : undefined
+  const active = sliceData?.plane
+  const fallback = sliceRequested && !!sliceData
+  const temporarySlice = useRef(false)
   useLayoutEffect(() => {
-    if (settings.volume.slice.axis === 'off') setFallback(false)
-  }, [settings.volume.slice.axis])
+    if (!planeOn) {
+      setFallback(false)
+      temporarySlice.current = false
+    }
+  }, [planeOn])
   const [plant, setPlant] = useState(false),
     [point, setPoint] = useState<XYZ>([1, 0, 0]),
     [origin, setOrigin] = useState('精确坐标'),
@@ -112,6 +126,12 @@ export function VolumePanel({
     [programs, environment.model, environment.definitions, settings.animation.volume],
   )
   const luminous = !!settings.volume.globalLines && !!settings.animation.light3 && !settings.animation.volume
+  // The overlay is a view preference, independent of sampling and of the
+  // separately controlled 3D reference grid. Each new plane starts clean.
+  const overlayKey = [slice.axis, slice.mode, luminous].join('/')
+  const [overlayChoice, setOverlayChoice] = useState<{ key: string; visible: boolean }>()
+  const showSliceField = overlayChoice?.key === overlayKey ? overlayChoice.visible : !luminous
+  useLayoutEffect(() => setOverlayChoice(undefined), [overlayKey])
   const language = useLanguage()
   const style = settings.style
   const profile = depthProfile(style, luminous)
@@ -146,8 +166,9 @@ export function VolumePanel({
     ],
   )
   const fig = useMemo(
-    () => volumeFigure(axes, batch, geometryStyle, colors, settings.animation.color, luminous, language),
-    [axes, batch, geometryStyle, colors, settings.animation.color, luminous, language],
+    () => volumeFigure(axes, sliceData === batch.slice ? batch : { ...batch, slice: sliceData },
+      geometryStyle, colors, settings.animation.color, luminous, language, showSliceField),
+    [axes, batch, sliceData, geometryStyle, colors, settings.animation.color, luminous, language, showSliceField],
   )
   useLayoutEffect(() => {
     try {
@@ -159,10 +180,12 @@ export function VolumePanel({
         o,
         (v) => {
           setAligned(alignedView(v))
+          setCameraTarget(alignedTarget(v))
           orbit.current = v
           history.configure({ orbit: v })
         },
         setError,
+        tips => compass.current?.place(tips),
       )
       setError('')
     } catch (err) {
@@ -251,9 +274,6 @@ export function VolumePanel({
   ])
   const readPoint = useMemo(() => probeReader(programs, environment), [programs, environment])
   const result = useMemo(() => readPoint(point), [readPoint, point])
-  const volume = settings.volume,
-    slice = volume.slice,
-    active = batch.slice?.plane
   function referencePixels(mode: Slice['mode'], plane = slice) {
     const map = gl.current?.closest('.volume-panel')?.querySelector('.slice-map')
     if (!map) return settings.flow.referencePixels
@@ -274,6 +294,24 @@ export function VolumePanel({
         : {}),
     })
   }
+  function togglePlane() {
+    temporarySlice.current = false
+    setFallback(false)
+    updateSlice({ axis: planeOn ? 'off' : 'z' })
+  }
+  function toggleMap() {
+    if (sliceRequested) {
+      if (temporarySlice.current) updateSlice({ axis: 'off' })
+      temporarySlice.current = false
+    } else if (!planeOn) {
+      temporarySlice.current = true
+      updateSlice({ axis: 'z' })
+    }
+    setFallback(!sliceRequested)
+  }
+  const overlayText = slice.mode === 'densityB'
+    ? showSliceField ? ui('隐藏切片流线') : ui('显示切片流线')
+    : showSliceField ? ui('隐藏切片箭头') : ui('显示切片箭头')
   function seed(p: XYZ) {
     if (stale || volume.seeds.length >= 64) return
     history.configure({
@@ -296,6 +334,7 @@ export function VolumePanel({
       <RailTools area="view">
         <div className="view-tools">
           <div>
+            {!fallback && <>
             {(['iso', 'XY', 'XZ', 'YZ'] as const).map((v) => (
               <button
                 key={v}
@@ -311,17 +350,32 @@ export function VolumePanel({
               title={ui('重置三维视角')}
               onClick={() => engine.current?.setOrbit(defaultOrbit())}
             >
-              {ui('重置')}
+              <span className="orbit-reset-text">{ui('重置')}</span>
+              <svg className="orbit-reset-glyph" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M2 2v5h5M2.2 7a6 6 0 1 1 .7 4"/>
+              </svg>
             </button>
             <button
-              aria-label={fallback ? ui('返回三维视图') : ui('打开二维切片视图')}
-              title={fallback ? ui('返回三维视图') : ui('打开二维切片视图')}
-              onClick={() => {
-                if (!fallback && slice.axis === 'off') updateSlice({ axis: 'z' })
-                setFallback(!fallback)
-              }}
+              className="plane-toggle"
+              aria-pressed={planeOn}
+              aria-label={ui('三维切片开关')}
+              title={planeOn ? ui('关闭三维切片') : ui('添加三维切片')}
+              onClick={togglePlane}
             >
-              {fallback ? ui('返回 3D') : ui('切片')}
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" aria-hidden="true">
+                <path d="M1 8 8 4.5 15 8 8 11.5Z" fill="currentColor" fillOpacity=".2"/>
+                <path d="M4 4V2h8v2M4 12v2h8v-2"/>
+              </svg>
+              {ui('3D 切片')}
+            </button>
+            </>}
+            <button
+              aria-label={sliceRequested ? ui('返回三维视图') : ui('打开二维切片视图')}
+              title={sliceRequested ? ui('返回三维视图') : ui('打开二维切片视图')}
+              aria-pressed={sliceRequested}
+              onClick={toggleMap}
+            >
+              {sliceRequested ? ui('返回 3D') : ui('二维切片图')}
             </button>
           </div>
         </div>
@@ -582,6 +636,17 @@ export function VolumePanel({
           }}
         />
         <canvas ref={overlay} className="volume-overlay" aria-hidden />
+        <ViewCompass ref={compass} hidden={!!error} aligned={cameraTarget} turn={target => engine.current?.align(target)} />
+        {planeOn && (
+          <div className="slice-chip" role="group" aria-label={ui('当前切片')}>
+            <strong>{ui('切片')} {slice.axis} = {format(slice.value)}</strong>
+            <button aria-pressed={showSliceField} onClick={() => setOverlayChoice({ key: overlayKey, visible: !showSliceField })}>
+              {overlayText}
+            </button>
+            <button className="plane-close" aria-label={ui('关闭三维切片')}
+              title={ui('关闭三维切片')} onClick={togglePlane}>×</button>
+          </div>
+        )}
       </div>
       <RailTools area="slice">
         <div className="prop-grid toolbar">
@@ -591,6 +656,7 @@ export function VolumePanel({
               aria-label={ui('切片平面')}
               value={slice.axis}
               onValueChange={(value) => {
+                temporarySlice.current = false
                 updateSlice({ axis: value as Slice['axis'] })
                 if (value === 'off') setFallback(false)
               }}
@@ -648,6 +714,7 @@ export function VolumePanel({
           />
         )}
       </RailTools>
+      {fallback && sliceData && <SliceMap expanded slice={sliceData} style={settings.style} pick={(p) => pick(p, '二维切片位置')} />}
       <section className="probe probe-space">
         <div className="section-heading">
           <h3>{ui('三维点探针')}</h3>
@@ -692,8 +759,8 @@ export function VolumePanel({
         <ProbeStatus reading={result} environment={environment} vector={vector} />
         <small role="status">{displayName(hint)}</small>
       </section>
-      {batch.slice && (
-        <SliceMap slice={batch.slice} style={settings.style} pick={(p) => pick(p, '二维切片位置')} />
+      {!fallback && sliceData && showSliceField && (
+        <SliceMap slice={sliceData} style={settings.style} pick={(p) => pick(p, '二维切片位置')} />
       )}
       <RailTools area="analysis">
         <div className="prop-grid toolbar">

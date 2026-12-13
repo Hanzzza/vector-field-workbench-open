@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -66,10 +67,10 @@ test('图标、键盘滑轨、专注覆盖与主题选区', async ({ page }, i) 
   await shot(page, i, '01-tactical-select-and-icon')
   await presets(page).press('Escape')
   await expect(presets(page)).toBeFocused()
-  const editor = page.getByRole('textbox', { name: 'P 源码', exact: true })
+  const editor = await openSource(page, 'P')
   await editor.focus()
-  await editor.press('Home')
-  await editor.press('Shift+End')
+  // Editing opens at the end of the active row. Home scrolls the page on macOS.
+  await editor.press('Shift+ArrowLeft')
   expect(await editor.evaluate((e) => getComputedStyle(e, '::selection').backgroundColor)).toContain(
     '246, 200, 0',
   )

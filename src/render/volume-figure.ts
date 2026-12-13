@@ -39,13 +39,13 @@ export function volumeFigure(
   particleColorMode: 'solid' | 'viridis' = 'viridis',
   luminous = false,
   language: PlotLanguage = 'zh',
+  showSliceField = !luminous,
 ) {
   const textFor = legendText(language)
   const ramp = luminous ? spatialInk : style.particlesOnly ? particleInk : colorAt
   const frame = cubeFrame(axes),
     theme = themes[style.theme],
     arrows: SpatialArrow[] = [],
-    projectionMarks: SpatialArrow[] = [],
     strokes: SpatialStroke[] = []
   const marks: { p: XYZ; index: number; invalid: boolean }[] = []
   const spacing = Math.min(...axes.map((a) => (a.max - a.min) / (a.count - 1))) / frame.span
@@ -60,9 +60,11 @@ export function volumeFigure(
       max = Math.max(max, m)
       valid = true
     }
-  const density = batch.density3
+  // The last sampled grid/density batch can still be visible for a frame
+  // after selecting light trails. Only an explicit reference may add arrows.
+  const density = luminous ? undefined : batch.density3
   const unitColor = style.mode === 'unit' && !batch.global3
-  const gridVisible = !density && ((!batch.global3 && !style.particlesOnly) || style.referenceArrows)
+  const gridVisible = !density && ((!luminous && !batch.global3 && !style.particlesOnly) || style.referenceArrows)
   for (let index = 0; index < batch.status.length; index++) {
     const m = batch.magnitudes[index],
       a = frame.local(coordinate(axes, index))
@@ -165,20 +167,18 @@ export function volumeFigure(
         : theme.stream
       strokes.push({ a, b, color, kind })
       const d = lengths[i - 1]
-      if (d > 0 && arc + d >= next) {
+      if ((!luminous || kind === 'slice') && d > 0 && arc + d >= next) {
         const k = (next - arc) / d,
           p: XYZ = [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * k) as [number, number, number]
         const tip: XYZ = [0, 1, 2].map(
           (j) => p[j] + ((b[j] - a[j]) / d) * Math.min(spacing * 0.42, total * 0.42),
         ) as [number, number, number]
-        // Printed line drawings have no moving tips. Restore direction cones there.
-        const target = luminous && kind !== 'slice' ? projectionMarks : arrows
-        target.push({ a: p, b: tip, color, cone: kind !== 'slice', index: -1 })
+        arrows.push({ a: p, b: tip, color, cone: kind !== 'slice', index: -1 })
         next += spacing * 2
       }
       arc += d
     }
-    if (luminous && total > 0) {
+    if (luminous && kind !== 'slice' && total > 0) {
       const seed = anchor ? points.findIndex((p) => p.every((u, j) => u === anchor[j])) : 0
       const i = Math.max(0, seed)
       const [x, y, z] = local[i]
@@ -216,8 +216,6 @@ export function volumeFigure(
   }
   const sl = batch.slice
   if (sl) {
-    const g = fieldGeometry(sl.axes, sl.batch, style, colors)
-    const toWorld = (x: number, y: number) => lift(sl.plane, [g.cx + x * g.unit, g.cy - y * g.unit])
     const [a, b] = sl.axes
     const corners = [
       [a.min, b.min],
@@ -233,21 +231,25 @@ export function volumeFigure(
         kind: 'slice',
       }),
     )
-    for (const v of g.glyphs)
-      if (v.kind === 'arrow') {
-        arrows.push({
-          a: frame.local(toWorld(v.x, v.y)),
-          b: frame.local(toWorld(v.x + v.dx, v.y + v.dy)),
-          color: v.color,
-          index: -1,
-        })
-      }
-    sl.batch.flow?.lines.forEach((l) =>
-      curve(
-        l.points.map((p) => lift(sl.plane, p)),
-        'slice',
-      ),
-    )
+    if (showSliceField) {
+      const g = fieldGeometry(sl.axes, sl.batch, style, colors)
+      const toWorld = (x: number, y: number) => lift(sl.plane, [g.cx + x * g.unit, g.cy - y * g.unit])
+      for (const v of g.glyphs)
+        if (v.kind === 'arrow') {
+          arrows.push({
+            a: frame.local(toWorld(v.x, v.y)),
+            b: frame.local(toWorld(v.x + v.dx, v.y + v.dy)),
+            color: v.color,
+            index: -1,
+          })
+        }
+      sl.batch.flow?.lines.forEach((l) =>
+        curve(
+          l.points.map((p) => lift(sl.plane, p)),
+          'slice',
+        ),
+      )
+    }
   }
   const caption =
     style.mode === 'unit'
@@ -287,7 +289,6 @@ export function volumeFigure(
     ticks: colored && valid && low !== colors.max ? ticks : [],
     arrows,
     luminous,
-    projectionMarks,
     concentrations: luminous ? concentrations(batch.global3, frame) : [],
     marks,
     strokes,
@@ -320,7 +321,9 @@ export function volumeFigure(
         ' = ' +
         formatNumber(sl.plane.value) +
         ' · ' +
-        (sl.plane.mode === 'densityB'
+        (!showSliceField
+          ? textFor('切片轮廓')
+          : sl.plane.mode === 'densityB'
           ? textFor('切片投影流线')
           : sl.plane.mode === 'densityA'
             ? textFor('切向场强面密度')

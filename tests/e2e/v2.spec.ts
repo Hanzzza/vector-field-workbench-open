@@ -1,8 +1,9 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { openDetails, preset, bytes, download, importText, source } from '../fixtures/mvpb-browser'
+import { openDetails, preset, bytes, download, importText } from '../fixtures/mvpb-browser'
 const canvas = (p: Page) => p.locator('.plot canvas')
 const ready = (p: Page) => expect(p.getByText('已完成采样', { exact: true })).toBeVisible()
 async function save(p: Page, info: TestInfo, name: string, selector = '.field-panel') {
@@ -111,7 +112,7 @@ test('旋转场的模长等高线、常量散度和旋度图例、定义域遮�
     await expect(canvas(page)).toHaveAttribute('aria-description', new RegExp(label))
     await expect(canvas(page)).toHaveAttribute('data-contours', '0')
   }
-  await source(page).fill('abs(x)')
+  await (await openSource(page)).fill('abs(x)')
   await ready(page)
   await query(page, 0, 0)
   await expect(page.getByTestId('probe-values')).toContainText('(0, 0)')
@@ -169,24 +170,24 @@ test('极坐标单位基、r 命名冲突的全域预览与撤销', async ({ pag
   await preset(page, '点源（三维截面）')
   await choose(page.getByLabel('坐标系', { exact: true }), 'polar')
   await expect(page.getByText('极坐标保留名冲突 · 全域重命名预览')).toBeVisible()
-  await expect(source(page)).toHaveText('x/r^3')
+  await expect((await openSource(page))).toHaveText('x/r^3')
   await save(page, info, '05-rename-preview', '.model-controls')
   await page.getByRole('button', { name: '应用重命名并切换' }).click()
   await ready(page)
-  await expect(source(page)).toHaveText('x/rho^3')
-  await expect(page.getByRole('textbox', { name: '中间变量定义 源码' })).toContainText(
+  await expect((await openSource(page))).toHaveText('x/rho^3')
+  await expect((await openSource(page, '中间变量定义'))).toContainText(
     'rho = sqrt(x^2+y^2)',
   )
   await page.getByRole('button', { name: '撤销', exact: true }).click()
   await ready(page)
   await expect(page.getByLabel('坐标系', { exact: true })).toHaveAttribute('data-value', 'cartesian')
-  await expect(source(page)).toHaveText('x/r^3')
+  await expect((await openSource(page))).toHaveText('x/r^3')
   expect(errors).toEqual([])
 })
 test('三维势函数、切片密度、冻结流线、已走粒子和投影导出', async ({ page }, info) => {
   const errors = await offline(page)
   await choose(page.getByLabel('场的输入'), 'potential')
-  await page.getByRole('textbox', { name: '标量势函数 f 源码' }).fill('x^2+y^2+t*z')
+  await (await openSource(page, '标量势函数 f')).fill('x^2+y^2+t*z')
   await time(page, 1)
   const gl = page.getByLabel('三维轨道视图')
   await expect(gl).toHaveAttribute('data-instances', '2197')

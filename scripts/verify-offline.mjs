@@ -57,7 +57,7 @@ async function check(engine, name, old, current, upgrade) {
       const source = notice.getByRole('link', { name: /Download source/ })
       const [download] = await Promise.all([notice.waitForEvent('download'), source.click()])
       const bytes = await readFile(await download.path())
-      assert.equal(download.suggestedFilename(), 'vector-field-workbench-source-0.8.1.zip')
+      assert.equal(download.suggestedFilename(), 'vector-field-workbench-source-0.8.2.zip')
       assert.ok(bytes.equals(current.get('/' + download.suggestedFilename()).bytes))
       console.log('Source verified', name, download.suggestedFilename(), digest(bytes))
       await notice.close()
@@ -72,7 +72,7 @@ async function check(engine, name, old, current, upgrade) {
     }
     await offline()
     if (upgrade) {
-      await expect(page.locator('.edition')).toHaveText('v0.8.0')
+      await expect(page.locator('.edition')).toHaveText('v0.8.1')
       await textbox().fill('7*x')
       await expect(page.getByTestId('probe-values')).toContainText('(7, 1)')
       files = current
@@ -92,8 +92,8 @@ async function check(engine, name, old, current, upgrade) {
         el.value = 'x+123'
       })
       await Promise.all([page.waitForEvent('domcontentloaded'), button('立即更新').click()])
-      await expect(page.locator('.edition')).toHaveText('v0.8.1')
-      // The 0.8.0 installation has a saved language. Verify that both the
+      await expect(page.locator('.edition')).toHaveText('v0.8.2')
+      // The 0.8.1 installation has a saved language. Verify that both the
       // preference and uncommitted edits survive update and language changes.
       await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
       await button('Switch to English').click()
@@ -106,7 +106,7 @@ async function check(engine, name, old, current, upgrade) {
       await expect(page.getByTestId('probe-values')).toContainText('(7, 1)')
       await offline()
     }
-    await expect(page.locator('.edition')).toHaveText('v0.8.1')
+    await expect(page.locator('.edition')).toHaveText('v0.8.2')
     const stopped = new Promise((resolve) => host.close(resolve))
     host.closeAllConnections()
     await stopped
@@ -117,7 +117,7 @@ async function check(engine, name, old, current, upgrade) {
     page = await ctx.newPage()
     const navigation = await page.goto(url + '#workbench')
     await offline()
-    await expect(page.locator('.edition')).toHaveText('v0.8.1')
+    await expect(page.locator('.edition')).toHaveText('v0.8.2')
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     // Fetch and hash every precached resource after shutting down the server.
     const checks = await page.evaluate(
@@ -130,7 +130,7 @@ async function check(engine, name, old, current, upgrade) {
         }
         return result
       },
-      [...files.keys()].filter((k) => k !== '/sw.js' && k !== '/vector-field-workbench-source-0.8.1.zip'),
+      [...files.keys()].filter((k) => k !== '/sw.js' && k !== '/vector-field-workbench-source-0.8.2.zip'),
     )
     for (const [path, hash] of checks) assert.equal(hash, digest(files.get(path).bytes), path)
     await expect(page.locator('.equation-rail .ML__latex')).toBeVisible()
@@ -140,9 +140,13 @@ async function check(engine, name, old, current, upgrade) {
         [...document.fonts].some((f) => f.status === 'loaded' && f.family.includes('KaTeX_Math')),
       ),
     )
+    const editor = page.locator('[data-source=P]')
+    await editor.locator('[data-open-source]').click()
     await textbox().fill('x+y')
     await expect(page.getByTestId('probe-values')).toContainText('(3, 1)')
-    await expect(page.locator('math-field').first()).toBeVisible()
+    await editor.getByRole('button',{ name:'编辑公式' }).click()
+    await expect(editor.locator('math-field')).toBeVisible()
+    await editor.getByRole('button',{ name:'取消' }).click()
     await button('快捷键帮助').click()
     await expect(page.getByRole('dialog', { name: '快捷键速查' })).toBeVisible()
     await page.keyboard.press('Escape')
@@ -150,8 +154,8 @@ async function check(engine, name, old, current, upgrade) {
       engine: name,
       version: browser.version(),
       upgrade,
-      from: upgrade ? "0.8.0" : null,
-      to: "0.8.1",
+      from: upgrade ? "0.8.1" : null,
+      to: "0.8.2",
       newTabAfterShutdown: true,
       offlineMath: true,
       offline: true,
@@ -252,8 +256,8 @@ async function check(engine, name, old, current, upgrade) {
     }
   }
 }
-const current = await extract('0.8.1')
-const old = process.argv.includes('--upgrade') ? await extract('0.8.0') : null
+const current = await extract('0.8.2')
+const old = process.argv.includes('--upgrade') ? await extract('0.8.1') : null
 for (const [name, engine] of Object.entries({ chromium, webkit })) {
   for (const upgrade of old ? [false, true] : [false]) await check(engine, name, old, current, upgrade)
 }

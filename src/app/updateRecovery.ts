@@ -2,7 +2,7 @@ import type { FieldDocument } from '../contracts'
 import { parseScene, serializeScene, type Scene } from '../scene/exchange'
 
 const key = 'vector-field:update:1'
-export type WorkingFormulas = Record<string, { text: string; stale: boolean }>
+export type WorkingFormulas = Record<string, { text: string; stale: boolean; line?: number; name?: string }>
 export function saveRecovery(
   storage: Storage,
   url: string,
@@ -37,7 +37,7 @@ export function takeRecovery(storage: Storage, url: string) {
   const formulas: WorkingFormulas = Object.create(null)
   for (const [id, value] of Object.entries(data.formulas ?? {})) {
     if (
-      !['P', 'Q', 'R', 'vector', 'potential'].includes(id) ||
+      !['P', 'Q', 'R', 'vector', 'potential', 'definitions'].includes(id) ||
       !value ||
       typeof value !== 'object' ||
       !('text' in value) ||
@@ -46,7 +46,19 @@ export function takeRecovery(storage: Storage, url: string) {
       typeof value.stale !== 'boolean'
     )
       throw Error('公式工作副本格式无效')
-    formulas[id] = { text: value.text, stale: value.stale }
+    const copy = { text: value.text, stale: value.stale }
+    if (id === 'definitions') {
+      if (
+        !('line' in value) ||
+        typeof value.line !== 'number' ||
+        !Number.isInteger(value.line) ||
+        !(value.line === -1 || (value.line >= 1 && value.line <= 16385)) ||
+        !('name' in value) ||
+        typeof value.name !== 'string'
+      )
+        throw Error('公式工作副本格式无效')
+      formulas[id] = { ...copy, line: value.line, name: value.name }
+    } else formulas[id] = copy
   }
   return { scene, formulas, draft: { ...d, memory: scene.draft.memory } }
 }

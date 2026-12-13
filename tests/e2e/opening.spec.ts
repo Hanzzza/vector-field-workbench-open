@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { expect, test, type Page } from '@playwright/test'
 import { gzipSync } from 'node:zlib'
 import { exhibit } from '../../src/scene/exhibits'
@@ -17,8 +18,10 @@ test('an English film on a fresh visit, click or Esc ends just the intro, field 
   await p.goto('/')
   await expect(p.locator('html')).toHaveAttribute('lang', 'en')
   await expect(button(p, 'Skip intro')).toBeVisible()
-  const movie = p.locator('.film-stage canvas')
-  await expect(movie).toBeVisible()
+  // The first paint uses Canvas2D. On fast hardware WebGL then takes over
+  // in a new canvas. Measure their shared, stable viewport across the handoff.
+  const movie = p.locator('.film-stage')
+  await expect(movie.locator('canvas[data-quality]')).toBeVisible()
   const early = await movie.screenshot()
   expect(early.byteLength).toBeGreaterThan(50_000)
   await p.waitForTimeout(210)
@@ -94,7 +97,7 @@ test('switch languages in either direction, persist after reload and leave the d
   await expect(p.getByText('已完成采样', { exact: true })).toBeVisible()
   await button(p, 'Switch to English').click()
   await expect(p.locator('html')).toHaveAttribute('lang', 'en')
-  const source = p.locator('.cm-content').first()
+  const source = await openSource(p)
   await source.fill('sin(x')
   await expect(p.locator('.diagnostic').first()).toContainText('Missing closing')
   await button(p, '切换到中文').click()
@@ -117,7 +120,7 @@ test('switch languages in either direction, persist after reload and leave the d
   await p.locator('.start-work').click()
   await expect(editable).toHaveJSProperty('value', latex)
   await p.locator('.formula[data-editing=true]').getByText('Cancel', { exact: true }).click()
-  await expect(source).toHaveText('sin(x)')
+  await expect(await openSource(p)).toHaveText('sin(x)')
   await expect(p.getByText('Sampled', { exact: true })).toBeVisible()
   await enOnly(p)
   await p.locator('.export-top').click()
@@ -160,10 +163,10 @@ test('gallery launches real fields, including an editable 3D dipole after hiding
   await button(p, '切换到中文').click()
   await expect(p.getByText('三维电偶极子', { exact: true }).first()).toBeVisible()
   await expect(button(p, '2 个定义')).toBeVisible()
-  await expect(p.locator('[data-source=P] math-field')).toHaveAttribute('aria-label', 'P 公式')
+  await expect(p.locator('[data-source=P] .eq-read')).toHaveAttribute('aria-label', 'P 公式')
   await button(p, 'Switch to English').click()
   await expect(button(p, '2 definitions')).toBeVisible()
-  await expect(p.locator('[data-source=P] math-field')).toHaveAttribute('aria-label', 'P formula')
+  await expect(p.locator('[data-source=P] .eq-read')).toHaveAttribute('aria-label', 'P formula')
   await button(p, '切换到中文').click()
   await p.locator('.brand').click()
   await tile.nth(1).click()
@@ -349,7 +352,7 @@ test('the secondary action teaches in place and a malformed link from the cover 
     expect(painted).toBeGreaterThan(80)
   }
   await button(p, 'Open this field').click()
-  const source = p.getByRole('textbox', { name: 'P source', exact: true })
+  const source = await openSource(p)
   await source.fill('3*x+7')
   await expect(p.getByTestId('probe-values')).toContainText('10.3')
   await p.locator('.brand').click()

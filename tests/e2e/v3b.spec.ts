@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -49,10 +50,10 @@ test('首屏布局、折叠、双维主切换、极坐标升维与暗夜粒子',
   await page.getByLabel('展开控制栏').click()
   await page.getByRole('button', { name: '3D 空间', exact: true }).click()
   await expect(gl(page)).toHaveAttribute('data-instances', '2184')
-  await expect(page.getByRole('textbox', { name: 'R 源码', exact: true })).toHaveText('0')
+  await expect((await openSource(page, 'R'))).toHaveText('0')
   await page.getByRole('button', { name: '2D 平面', exact: true }).click()
   await expect(page.getByTestId('probe-values')).toContainText('(-2, 1)')
-  const component = page.getByRole('textbox', { name: 'P 源码', exact: true })
+  const component = await openSource(page, 'P')
   await component.fill('1+')
   await expect(page.locator('.snapshot')).toContainText('保留的有效表达式')
   await page.getByRole('button', { name: '3D 空间', exact: true }).click()
@@ -96,7 +97,7 @@ test('首屏布局、折叠、双维主切换、极坐标升维与暗夜粒子',
     ['P', 'r'],
     ['Q', '0'],
   ])
-    await page.getByRole('textbox', { name: k + ' 源码', exact: true }).fill(v)
+    await (await openSource(page, k)).fill(v)
   await page.getByLabel('分布方式').getByRole('radio', { name: '流线', exact: true }).check()
   await choose(page.getByLabel('流线配色'), 'viridis')
   await expect(canvas).toHaveAttribute('data-distribution', 'densityB')
@@ -138,7 +139,7 @@ test('柱球预设、物理探针、暗夜三维、有效快照分享与离线�
     return JSON.parse((await bytes(await download(page, '导出 JSON'))).toString())
   }
   const before = await json()
-  await page.getByRole('textbox', { name: 'R 源码', exact: true }).fill('1+')
+  await (await openSource(page, 'R')).fill('1+')
   await expect(page.locator('.snapshot')).toContainText('保留的有效表达式')
   await page.getByLabel('复制分享链接').click()
   const url = await page.getByLabel('场景分享链接').inputValue()
@@ -148,7 +149,7 @@ test('柱球预设、物理探针、暗夜三维、有效快照分享与离线�
   await page.goto(url)
   await page.getByText('离线就绪', { exact: true }).waitFor()
   await expect(gl(page)).toHaveAttribute('data-flow-particles', /^[1-9]/)
-  await expect(page.getByRole('textbox', { name: 'R 源码', exact: true })).toHaveText('0')
+  await expect((await openSource(page, 'R'))).toHaveText('0')
   const after = await json()
   expect(after.coordinates).toBe('spherical')
   expect(after.style.theme).toBe('dark')
@@ -171,7 +172,7 @@ test('球坐标保留名预览与文档撤销', async ({ page }) => {
   await ready(page)
   await page.getByRole('button', { name: '撤销', exact: true }).click()
   await expect(page.getByLabel('坐标系')).toHaveAttribute('data-value', 'cartesian')
-  await expect(page.getByRole('textbox', { name: '中间变量定义 源码' })).toContainText('r=sqrt(')
+  await expect((await openSource(page, '中间变量定义'))).toContainText('r=sqrt(')
 })
 test('二维分享在同一标签页恢复视窗和参数；无效片段保留当前草稿', async ({ page }) => {
   await page.addInitScript(() =>

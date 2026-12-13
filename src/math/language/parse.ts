@@ -178,10 +178,27 @@ class Parser {
       const child = this.inside('unary', 3)
       return value === '-' ? { kind: 'negate', child, span: { start, end: child.span.end } } : child
     }
+    // MathLive emits compact TeX for single digits (\frac12 and \sqrt2).
+    // Consume only unambiguous tokens. Keep original spans for diagnostics.
     if (value === 'fraction' && t.raw === '\\frac') {
+      if (/^\d{2}$/.test(this.next.value)) {
+        const pair = this.take()
+        const middle = pair.start + 1
+        return {
+          kind: 'binary', op: '/', span: {start, end: pair.end},
+          left: {kind:'number', value:Number(pair.value[0]), span:{start:pair.start,end:middle}},
+          right: {kind:'number', value:Number(pair.value[1]), span:{start:middle,end:pair.end}},
+        }
+      }
       const left = this.fracGroup(),
         right = this.fracGroup()
       return { kind: 'binary', op: '/', left, right, span: { start, end: right.span.end } }
+    }
+    if (t.raw === '\\sqrt' && /^\d$/.test(this.next.value)) {
+      const digit = this.take()
+      return { kind: 'call', name:'sqrt', child: {
+        kind:'number', value:Number(digit.value), span: {start:digit.start, end:digit.end},
+      }, span: {start, end:digit.end} }
     }
     if (/^[\d.]/.test(value)) {
       if (!Number.isFinite(Number(value))) fail(t, '数值字面量超出双精度范围。')

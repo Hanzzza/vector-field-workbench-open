@@ -1,8 +1,10 @@
+import { publicSite } from './distribution'
 // Only a fragment travels in the link. Both encoded and expanded payloads are bounded.
 const linkLimit = 8192
 const byteLimit = 1024 * 1024
 export async function shareUrl(json: string, address: string) {
-  const base = new URL(address)
+  const target = new URL(address)
+  const base = target.protocol === 'file:' ? new URL(publicSite) : target
   base.hash = ''
   const bytes = new Uint8Array(
     await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),

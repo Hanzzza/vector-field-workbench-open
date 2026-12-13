@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -80,7 +81,7 @@ test('极坐标径向场 · 同色前后对照、局部 viridis 与矢量导出'
     ['P', 'r'],
     ['Q', '0'],
   ])
-    await page.getByRole('textbox', { name: k + ' 源码', exact: true }).fill(v)
+    await (await openSource(page, k)).fill(v)
   await page.getByLabel('分布方式').getByRole('radio', { name: '流线', exact: true }).check()
   await expect(plot(page)).toHaveAttribute('data-distribution', 'densityB')
   await page.waitForTimeout(250)

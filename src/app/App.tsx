@@ -19,8 +19,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import type { Dialect } from '../contracts'
-import { SourceEditor } from '../editor/SourceEditor'
 import type { ColorDomain, Axes, GridAxis } from '../contracts'
 import { scalarLimits } from '../render/analysis'
 import { domain } from '../render/scales'
@@ -30,7 +28,6 @@ import { parseScene, type Scene } from '../scene/exchange'
 import { sharedText } from '../platform/share'
 import { PlotControls } from './PlotControls'
 import { SceneActions } from './SceneActions'
-import { toLatex } from '../math/language/latex'
 import { analyze, parameterName, switched, type InputId } from '../math/binding/document'
 import { readMemory, writeMemory } from '../platform/sessionMemory'
 import { saveRecovery, clearRecovery, type WorkingFormulas } from './updateRecovery'
@@ -274,6 +271,7 @@ export function App({
       pendingEdit.current = null
     }
   }, [current, sampled?.draft])
+  const [sceneKey, setSceneKey] = useState(0)
   const [formulaCopies, setFormulaCopies] = useState<WorkingFormulas>({})
   const restore = useRef(recovered)
   useLayoutEffect(() => {
@@ -438,6 +436,7 @@ export function App({
     index = presets.findIndex((p) => sameFormula(p.draft, scene.draft)),
   ) {
     setPresetIndex(index)
+    setSceneKey(n => n + 1)
     setFormulaCopies({})
     retained.current = snapshot
     setFrozen(scene.settings.reference)
@@ -538,59 +537,30 @@ export function App({
       cylindrical: [ui('径向 Fᵣ'), ui('环向 Fθ'), ui('轴向 Fz')],
       spherical: [ui('径向 Fᵣ'), ui('极角 Fθ'), ui('方位 Fφ')],
     }
-    const latex =
-      component && analysis.previews[field]
-        ? toLatex(analysis.previews[field]!)
-        : field === 'potential' && analysis.potential
-          ? toLatex(analysis.potential)
-          : field === 'vector' && !issues.length
-            ? '(' + analysis.components.map(toLatex).join(', ') + ')'
-            : undefined
     const label = component ? field : ui(titles[field])
     return (
-      <section key={field} data-source={field} aria-label={component ? field + ui(' 分量') : label}>
-        <div className="section-heading">
-          <h2 title={component ? labels[draft.coordinates ?? 'cartesian']['PQR'.indexOf(field)] : label}>
-            {field === 'potential' || field === 'vector' ? (
-              <>
-                <span aria-hidden="true">{field === 'potential' ? 'Φ' : 'F'}</span>
-                <span className="sr-only">{label}</span>
-              </>
-            ) : (
-              label
-            )}
-            {component && <small>{labels[draft.coordinates ?? 'cartesian']['PQR'.indexOf(field)]}</small>}
-          </h2>
-          <TacticalSelect
-            aria-label={label + ui(' 输入格式')}
-            value={source.dialect}
-            onValueChange={(value) =>
-              history.commit(revision, { [field]: { ...source, dialect: value as Dialect } })
-            }
-          >
-            <option value="text">{ui('纯文本')}</option>
-            <option value="latex">LaTeX</option>
-          </TacticalSelect>
-        </div>
-        <div
-          className="source-slot"
-          data-placeholder={
-            field === 'definitions' && !source.text ? ui('每行一个定义，如 r = sqrt(x^2+y^2)') : undefined
+      <Suspense key={sceneKey + field} fallback={<small>{ui('正在载入公式预览')}</small>}>
+        <FormulaView
+          label={label}
+          title={component ? labels[draft.coordinates ?? 'cartesian']['PQR'.indexOf(field)] : label}
+          doc={draft} field={field} revision={revision} issues={issues}
+          pulse={pulse?.field === field ? pulse.revision : undefined}
+          resume={formulaCopies[field]}
+          onResumed={() =>
+            setFormulaCopies((copies) => {
+              const next = { ...copies }
+              delete next[field]
+              return next
+            })
           }
+          commit={(patch, base) => {
+            setNotice('')
+            setRemember(null)
+            const ok = history.commit(base, patch)
+            if (ok) edited(field)
+            return ok
+          }}
         >
-          <SourceEditor
-            label={label + ui(' 源码')}
-            value={source.text}
-            diagnostics={issues}
-            onChange={(text) => {
-              const state = history.snapshot()
-              setNotice('')
-              setRemember(null)
-              if (history.commit(state.revision, { [field]: { ...state.draft[field], text } })) edited(field)
-            }}
-          />
-          {pulse?.field === field && <i key={pulse.revision} aria-hidden className="commit-pulse" />}
-        </div>
         {issues.map((d, i) => (
           <div key={i} className="diagnostic" role="status">
             <strong>{diagnostic(d.message)}</strong>
@@ -632,29 +602,8 @@ export function App({
               {diagnostic(f.label)}
             </button>
           ))}
-        {field !== 'definitions' && (
-          <Suspense fallback={<small>{ui('正在载入公式预览')}</small>}>
-            <FormulaView
-              resume={formulaCopies[field]}
-              onResumed={() =>
-                setFormulaCopies((copies) => {
-                  const next = { ...copies }
-                  delete next[field]
-                  return next
-                })
-              }
-              label={label}
-              revision={revision}
-              latex={latex}
-              apply={(text, base) => {
-                const ok = history.commit(base, { [field]: { text, dialect: 'latex' } })
-                if (ok) edited(field)
-                return ok
-              }}
-            />
-          </Suspense>
-        )}
-      </section>
+        </FormulaView>
+      </Suspense>
     )
   }
   const batch = sampled?.batch
@@ -708,11 +657,17 @@ export function App({
       .querySelectorAll<HTMLElement & { readOnly: boolean; value: string }>('math-field')
       .forEach((el) => {
         const id = el.closest<HTMLElement>('[data-source]')?.dataset.source
-        if (id && !el.readOnly)
+        if (id && !el.readOnly) {
+          const entry = el.closest<HTMLElement>('.formula')
           formulas[id] = {
             text: el.value,
-            stale: el.closest<HTMLElement>('.formula')?.dataset.staleCopy === 'true',
+            stale: entry?.dataset.staleCopy === 'true',
+            ...(id === 'definitions' ? {
+              line: Number(entry?.dataset.line),
+              name: entry?.querySelector<HTMLInputElement>('.definition-name')?.value ?? '',
+            } : {}),
           }
+        }
       })
     const live = history.snapshot(),
       valid = savedScene.current
@@ -739,7 +694,7 @@ export function App({
               <polygon points="53.9,10.1 27.4,36.6 36.4,58.1" fill="var(--facet-blue)" />
             </svg>
             <h1>{zh ? '向量场工作台' : 'Vector Field Workbench'}</h1>
-            <small className="edition">v0.8.1</small>
+            <small className="edition">v0.8.2</small>
           </a>
           <small className="offline" role="status" title={diagnostic(offline.status)} data-ready={offline.status === '离线就绪'}>
             <span>{diagnostic(offline.status)}</span>{' '}
@@ -909,9 +864,7 @@ export function App({
                 ? (['potential'] as const)
                 : draft.mode === 'vector'
                   ? (['vector'] as const)
-                  : !is3 && !draft.R.text
-                    ? (['P', 'Q'] as const)
-                    : (['P', 'Q', 'R'] as const)
+                  : (['P', 'Q', 'R'] as const)
               ).map(sourcePanel)}
               {is3 && draft.kind !== 'potential' && draft.mode === 'components' && draft.R.text === '0' && (
                 <small className="r-hint">{ui('第三分量现为 0。可输入 1，观察沿第三个单位基方向的流动。')}</small>

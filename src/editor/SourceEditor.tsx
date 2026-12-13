@@ -17,19 +17,23 @@ interface Props {
   value: string
   diagnostics: readonly Diagnostic[]
   onChange: (value: string) => void
+  focusLine?: number
+  onLineChange?: (line: number) => void
 }
 
-export function SourceEditor({ label, value, diagnostics, onChange }: Props) {
+export function SourceEditor({ label, value, diagnostics, onChange, focusLine, onLineChange }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const report = useRef(onChange)
+  const lineChange = useRef(onLineChange)
   const attributes = useRef(new Compartment())
   const initialLabel = useRef(label)
   const lastMarks = useRef<string | null>(null)
   const marks = useRef(new Compartment())
   useLayoutEffect(() => {
     report.current = onChange
-  }, [onChange])
+    lineChange.current = onLineChange
+  }, [onChange, onLineChange])
   useLayoutEffect(() => {
     const editor = new EditorView({
       parent: host.current!,
@@ -42,6 +46,9 @@ export function SourceEditor({ label, value, diagnostics, onChange }: Props) {
             EditorView.contentAttributes.of({ 'aria-label': initialLabel.current, spellcheck: 'false' }),
           ),
           EditorView.updateListener.of((update) => {
+            if (update.selectionSet || update.docChanged) {
+              lineChange.current?.(update.state.doc.lineAt(update.state.selection.main.head).number)
+            }
             if (update.docChanged && !update.transactions.some((t) => t.annotation(external))) {
               report.current(update.state.doc.toString())
             }
@@ -83,5 +90,12 @@ export function SourceEditor({ label, value, diagnostics, onChange }: Props) {
       annotations: external.of(true),
     })
   }, [value, diagnostics])
+  useLayoutEffect(() => {
+    if (focusLine === undefined) return
+    const el = view.current!
+    const row = el.state.doc.line(Math.min(Math.max(1, focusLine), el.state.doc.lines))
+    el.dispatch({ selection: {anchor:row.to} })
+    el.focus()
+  }, [focusLine])
   return <div ref={host} className="source-editor" />
 }

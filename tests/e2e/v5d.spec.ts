@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -242,7 +243,7 @@ test('正在补线时缩放：同一世界任务暂停并续算，完成后相�
   await page.waitForTimeout(250)
   await expect(page.locator('html')).toHaveAttribute('data-actions', actions!)
   await page.locator('html').evaluate((e) => (e.dataset.exercise = 'replace'))
-  await page.getByRole('textbox', { name: 'P 源码', exact: true }).fill('-y')
+  await (await openSource(page, 'P')).fill('-y')
   await expect(page.locator('html')).toHaveAttribute('data-exercise', 'replaced')
   await expect(hud(page)).toHaveText('已完成采样')
   await expect(canvas(page)).toHaveAttribute('data-lines', '0')

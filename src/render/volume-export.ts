@@ -46,7 +46,7 @@ export function drawOverlay(
     ctx.save()
     ctx.font = '500 11px system-ui'
     ctx.textAlign = 'right'
-    ctx.fillText(f.language==='en'?(perspective ? 'Perspective    Far' : 'Orthographic'):(perspective ? '透视   远' : '正交   等宽'), w - 95, 19)
+    ctx.fillText(f.language==='en'?(perspective ? 'Perspective    Far' : 'Orthographic'):(perspective ? '透视   远' : '正交投影'), w - 95, 19)
     const x0 = w - 85,
       x1 = w - (f.language==='en'?45:35)
     const far = perspective ? 0.45 : 0.85,

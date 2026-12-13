@@ -1,3 +1,4 @@
+import { openSource } from '../fixtures/equations'
 import { choose } from '../fixtures/choose'
 import { test, expect, type Page, type TestInfo } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -226,7 +227,7 @@ test('锁定维度与损坏 R 保留同一三维图、探针与可下载的有�
   await preset(page, '三维螺旋场')
   await expect(gl(page)).toHaveAttribute('data-instances', '2197')
   const revision = await gl(page).getAttribute('data-drawn-revision')
-  const r = page.getByRole('textbox', { name: 'R 源码', exact: true })
+  const r = await openSource(page, 'R')
   await r.fill('1+')
   await expect(page.getByText('当前草稿待修复')).toBeVisible()
   await expect(gl(page)).toHaveAttribute('data-drawn-revision', revision!)

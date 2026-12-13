@@ -16,7 +16,7 @@ function paletteOnly(a: SceneSettings['style'], b: SceneSettings['style']) {
   return keys.every((key) => key === 'theme' || Object.is(a[key], b[key]))
 }
 
-export function sequenceChanged(a: SceneSettings, b: SceneSettings) {
+export function sequenceChanged(a: SceneSettings, b: SceneSettings, worldSpace = false) {
   return (
     a.axes !== b.axes ||
     a.flow !== b.flow ||
@@ -25,7 +25,8 @@ export function sequenceChanged(a: SceneSettings, b: SceneSettings) {
     a.analysis !== b.analysis ||
     a.values !== b.values ||
     a.camera !== b.camera ||
-    a.orbit !== b.orbit ||
+    // A 3D sequence stores world coordinates. A camera turn only reprojects it.
+    (!worldSpace && a.orbit !== b.orbit) ||
     a.densityReference !== b.densityReference ||
     a.timeWindow !== b.timeWindow ||
     a.sequenceFrames !== b.sequenceFrames ||
@@ -78,7 +79,7 @@ export function useSequence(
       const live = history.snapshot(),
         old = previous
       previous = live
-      if (active.current && (old.draft !== live.draft || sequenceChanged(old.settings, live.settings)))
+      if (active.current && (old.draft !== live.draft || sequenceChanged(old.settings, live.settings, active.current.spec.request.axes.length === 3)))
         clear()
     })
     return () => {

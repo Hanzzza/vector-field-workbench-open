@@ -1,3 +1,4 @@
+import { legalURL } from '../platform/distribution'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { createFilm, dipoleEye, introSeconds } from '../render/field-film'
 import { cueEnabled, playCue, rememberCue } from '../platform/intro-audio'
@@ -5,6 +6,9 @@ import { useLanguage } from '../platform/locale'
 import { LanguageSwitch } from './LanguageSwitch'
 import { FieldGuide } from './FieldGuide'
 import type { Launch } from '../scene/exhibits'
+
+const brandIcon = typeof document === 'undefined' ? '' :
+  document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]')?.href ?? './favicon.svg'
 
 export function Arrow({ diagonal = false }: { diagonal?: boolean }) {
   return (
@@ -412,7 +416,7 @@ export function Opening({
     <div className="opening" id="home" role="main">
       <header className="opening-head">
         <a href="#home" className="opening-brand">
-          <img width="38" height="38" src="./favicon.svg" alt="" />
+          <img width="38" height="38" src={brandIcon} alt="" />
           {zh ? '向量场工作台' : 'Vector Field Workbench'}
         </a>
         <nav aria-label={zh ? '了解网站' : 'Discover'}>
@@ -428,13 +432,13 @@ export function Opening({
       <FieldGuide launch={launch} />
       <footer className="opening-footer">
         <a href="#home" className="opening-brand">
-          <img width="31" height="31" src="./favicon.svg" alt="" />
+          <img width="31" height="31" src={brandIcon} alt="" />
           {zh ? '向量场工作台' : 'Vector Field Workbench'}
         </a>
         <span>
           {zh ? '在浏览器本地计算，支持离线使用' : 'Computed locally in your browser. Works offline.'}
         </span>
-        <a className="source-link" href="./legal.html" target="_blank" rel="noopener noreferrer">
+        <a className="source-link" href={legalURL} target="_blank" rel="noopener noreferrer">
           {zh ? '源码与许可' : 'Source & license'}
         </a>
         <a href="#home">{zh ? '回到顶部' : 'Back to top'} ↑</a>
