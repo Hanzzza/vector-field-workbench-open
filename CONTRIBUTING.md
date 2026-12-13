@@ -49,7 +49,7 @@ npx playwright install chromium webkit
 node scripts/verify-offline.mjs
 ```
 
-If needed, choose a different preview port and pass its URL with `--origin` to both Python commands. On Windows use `py` in place of `python3`. To check the older upgrade path, place the 0.7.2 Web ZIP and its .sha256 file in `artifacts/` and add `--upgrade` to the last command.
+If needed, choose a different preview port and pass its URL with `--origin` to both Python commands. On Windows use `py` in place of `python3`. To check the older upgrade path, place the 0.8.0 Web ZIP and its .sha256 file in `artifacts/` and add `--upgrade` to the last command.
 
 Publish the files from `artifacts/` with their SHA-256 sidecars. The **web** ZIP includes startup instructions, examples and the app. The **site** ZIP has `index.html` at its root for static hosting. The **source** ZIP matches the current Git commit. Both distributions include that source ZIP next to `legal.html`. Keep the download available alongside the build. Only runtime files and the license page are precached. Check that the source link downloads the matching ZIP after deployment.
 

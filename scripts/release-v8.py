@@ -112,6 +112,10 @@ def static_checks():
     ]:
         intro = Path(path).read_text(encoding='utf-8').splitlines()
         assert intro[0] == f'# {title} {VERSION}' and switch in intro[2], path
+        anchor = title.lower().replace(' ', '-') + '-' + VERSION.replace('.', '')
+        assert f'](#{anchor})' in intro[-1], path
+        assert 'https://hanzzza.github.io/vector-field-workbench-open/#workbench' in intro[4], path
+        assert f'/releases/download/v{VERSION}/{ARCHIVE.name}' in '\n'.join(intro), path
     assert Path('docs/guide.zh-CN.md').is_file()
     assert read('package.json')['license'] == lock['packages']['']['license'] == 'GPL-3.0-only'
     assert 'license = "GPL-3.0-only"' in Path('src-tauri/Cargo.toml').read_text(encoding='utf-8')
