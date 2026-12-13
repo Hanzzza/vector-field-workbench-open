@@ -135,9 +135,9 @@ def static_checks():
         if p.suffix == '.tsx':
             # Text transport symbols vary with the OS font. Mathematical
             # products, keyboard labels and units can still use real symbols.
-            assert not re.search(r'[\u2161\u25b6\u25c0\u2039\u203a\u2197\u23f8\u23f9\u23ef]|>\s*[?\u00d7]\s*<', text), p
+            assert not re.search(r'[\u2161\u25b6\u25c0\u2039\u203a\u2197\u23f8\u23f9\u23ef]|>\s*[?+\u00d7\u2212-]\s*<', text), p
     assert sites >= 25
-    print('Text transport and close glyphs absent from interactive components.')
+    print('Text transport, plus, minus and close glyphs absent from interactive components.')
     assets = sorted((DIST / 'assets').glob('*.js'))
     workers = [p.name for p in assets if '.worker-' in p.name]
     assert {w.split('-')[0] for w in workers} == {'sample.worker', 'sequence.worker', 'motion.worker', 'film.worker'}

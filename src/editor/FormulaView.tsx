@@ -13,6 +13,7 @@ import {
 import { definitionSource, inputDialect } from '../math/language/dialect'
 import { toLatex } from '../math/language/latex'
 import { ui } from '../platform/messages'
+import { Glyph } from './Glyph'
 import { notation } from './StageFormula'
 import { EquationCard, SourceButton, type Equation } from './EquationCard'
 import { FormulaEntry, type WorkingCopy } from './FormulaEntry'
@@ -195,7 +196,7 @@ export function FormulaView({
                 onClick={() => edit()}
                 disabled={rows.length >= 32}
               >
-                <span aria-hidden="true">+</span>
+                <Glyph name="plus" size={14} />
                 {!rows.length && ui('新增定义')}
               </button>
             </>
