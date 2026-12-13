@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { useLayoutEffect, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import type { PlotStyle } from '../contracts'
@@ -78,20 +81,22 @@ export function useThemeSwitch(history: DocumentHistory) {
     window.addEventListener(
       'pointerdown',
       (e) => {
+        // The toolbar may reflow between taps. The wave origin is frozen, the
+        // control's hit box is not. Only proxy snapshot hits, never real clicks.
+        const bounds = trigger.getBoundingClientRect()
         const reopen =
-          e.target === root &&
+          (e.target === root || e.target === document.body || e.target === layer) &&
           e.button === 0 &&
           e.isPrimary &&
-          e.clientX >= box.left &&
-          e.clientX <= box.right &&
-          e.clientY >= box.top &&
-          e.clientY <= box.bottom
+          e.clientX >= bounds.left &&
+          e.clientX <= bounds.right &&
+          e.clientY >= bounds.top &&
+          e.clientY <= bounds.bottom
+        // Suppress compatibility mousedown before tearing down the transition:
+        // otherwise the snapshot's default focus action can close the new menu.
+        if (reopen) e.preventDefault()
         interrupt()
-        if (reopen && trigger.isConnected) {
-          // Otherwise the retargeted mousedown blurs and closes the reopened menu.
-          e.preventDefault()
-          trigger.click()
-        }
+        if (reopen && trigger.isConnected) trigger.click()
       },
       options,
     )

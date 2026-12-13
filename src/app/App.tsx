@@ -634,6 +634,10 @@ export function App({
                   (play || sequence.cache) && sampled.batch.density3.M ? sampled.batch.density3.M : undefined,
               }
             : sampled.settings.volume,
+          // These overlays update without a worker sample. Carry their live state,
+          // including removal, in both the saved snapshot and the share link.
+          measure: settings.measure,
+          equilibria: settings.equilibria,
           animation: settings.animation,
           style: settings.style,
           camera: settings.camera,

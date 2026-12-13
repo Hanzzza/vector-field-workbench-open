@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Hanzzza
+// SPDX-License-Identifier: GPL-3.0-only
+// See LICENSE and NOTICE in the project root.
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { appendFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -368,6 +371,27 @@ for (const dim of [2, 3]) {
     }
   })
 }
+
+test('a second press follows the live trigger when the toolbar shifts during a theme change', async ({
+  page: p,
+}) => {
+  const errors = await open(p)
+  await select(p, 'dark')
+  await p.waitForFunction(() => window.waveRuns.at(-1)!.activeMs >= 55)
+  // Simulate toolbar space being reclaimed before the transition finishes.
+  const point = await trigger(p).evaluate((button) => {
+    button.style.translate = '-165px'
+    const box = button.getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  })
+  await p.mouse.click(point.x, point.y)
+  await expect(trigger(p)).toBeFocused()
+  await expect(option(p, 'default')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await trigger(p).evaluate((button) => button.style.removeProperty('translate'))
+  await clean(p, 'dark')
+  expect(errors).toEqual([])
+})
 
 test('紧凑视口中真实指针三连切，打断前两次并恢复焦点与命中', async ({ page: p }, i) => {
   const errors = await open(p, 1024)

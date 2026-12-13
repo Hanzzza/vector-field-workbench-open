@@ -86,6 +86,57 @@ test('the English export action fits on a narrow desktop with its formats visibl
   await expect(p.getByRole('dialog', { name: 'Export studio' })).toBeVisible()
 })
 
+test('measurements survive JSON and sharing without a resample and can be removed again', async ({
+  page: p,
+}) => {
+  await trackWorkers(p)
+  await open(p, '旋转场')
+  await mode(p, '流线')
+  await ready(p)
+  const sent = await p.locator('html').getAttribute('data-sent')
+  const path = p.getByLabel('曲线积分', { exact: true })
+  const roots = p.getByLabel('平衡点分析', { exact: true })
+  const save = async () => {
+    if (!(await key(p, '导出 JSON').isVisible())) await p.locator('.scene-actions summary').click()
+    return (await bytes(await download(p, '导出 JSON'))).toString()
+  }
+  const restored = async () => {
+    await expect(p.getByLabel('x(s)', { exact: true })).toHaveValue('2 cos(s)')
+    await expect(p.locator('.root-readout button')).toContainText('线性化中心')
+    expect(Number(await p.getByTestId('integrals').getAttribute('data-circulation'))).toBeCloseTo(-4 * Math.PI, 9)
+  }
+  await path.check()
+  await roots.check()
+  await choose(p.getByLabel('积分路径'), { label: '参数曲线' })
+  await p.getByLabel('x(s)', { exact: true }).fill('2 cos(s)')
+  await key(p, '反向').click()
+  await restored()
+  const text = await save()
+  expect(JSON.parse(text)).toMatchObject({
+    measure: { kind: 'custom', x: '2 cos(s)', reverse: true },
+    equilibria: true,
+  })
+  await p.evaluate(() =>
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }),
+  )
+  await key(p, '复制分享链接').click()
+  const href = await p.getByLabel('场景分享链接', { exact: true }).inputValue()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('html')).toHaveAttribute('data-sent', sent!)
+  await path.uncheck()
+  await roots.uncheck()
+  await importText(p, text)
+  await restored()
+  await ready(p)
+  await path.uncheck()
+  await roots.uncheck()
+  const removed = JSON.parse(await save())
+  expect(removed).not.toHaveProperty('measure')
+  expect(removed).not.toHaveProperty('equilibria')
+  await p.goto(href)
+  await restored()
+})
+
 test('one export studio, slash help, an editable contour and signed measurements in the live plot and SVG', async ({
   page: p,
 }) => {
