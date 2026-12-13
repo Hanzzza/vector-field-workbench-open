@@ -48,7 +48,7 @@ async function check(engine, name, old, current, upgrade) {
       await select('经典场预设', { label })
       await ready()
     }
-    await page.goto(url)
+    await page.goto(upgrade ? url + '#workbench' : url)
     if (!upgrade) {
       const footer = page.locator('.opening-footer .source-link')
       await expect(footer).toHaveAttribute('href', './legal.html')
@@ -67,6 +67,8 @@ async function check(engine, name, old, current, upgrade) {
       await button('中文').click()
       await page.locator('.skip-film').click()
       await page.locator('.start-work').click()
+    } else {
+      await button('切换到中文').click()
     }
     await offline()
     if (upgrade) {
@@ -91,8 +93,10 @@ async function check(engine, name, old, current, upgrade) {
       })
       await Promise.all([page.waitForEvent('domcontentloaded'), button('立即更新').click()])
       await expect(page.locator('.edition')).toHaveText('v0.8.1')
-      // Legacy installations had no locale preference. Change language
-      // after recovery and make sure both pending edits survive the switch.
+      // The 0.8.0 installation has a saved language. Verify that both the
+      // preference and uncommitted edits survive update and language changes.
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await button('Switch to English').click()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
       await button('切换到中文').click()
       await expect(textbox()).toHaveText('7*x+')
