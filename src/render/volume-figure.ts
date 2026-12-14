@@ -25,11 +25,13 @@ export function headRadius(length: number, spacing: number, width: number, cone:
     ? length * Math.min(0.36, 0.215 * Math.sqrt(width))
     : Math.min(length * 0.18, Math.min(length * 0.12, spacing * 0.1) * Math.sqrt(width))
 }
+// Fixed CSS radius, independent of the sampling grid and camera zoom.
+export const pathHeadRadius = 4.5
 export interface SpatialStroke {
   a: XYZ
   b: XYZ
   color: string
-  kind: 'global' | 'frame' | 'axis' | 'streamline' | 'slice' | 'pathline' | 'particle'
+  kind: 'global' | 'frame' | 'axis' | 'streamline' | 'slice' | 'pathline'
   label?: string
   /** Set on the first segment. Phase is locked to the integration seed. */
   optical?: { start: number; frequency: number; total: number; closed: boolean; power: number }
@@ -216,19 +218,13 @@ export function volumeFigure(
   batch.lines3?.forEach((l) =>
     curve(l.points, 'streamline', style.color === 'viridis' ? l.magnitudes : undefined),
   )
+  const pathHeads: XYZ[] = []
   for (const trail of batch.paths ?? []) {
     const points = trail.visible.map((p) => frame.local(p as XYZ))
     for (let i = 1; i < points.length; i++)
       strokes.push({ a: points[i - 1], b: points[i], color: particleColor, kind: 'pathline' })
     const pos = points.at(-1)
-    if (pos)
-      for (let i = 0; i < 3; i++) {
-        const a: [number, number, number] = [...pos],
-          b: [number, number, number] = [...pos]
-        a[i] -= spacing * 0.2
-        b[i] += spacing * 0.2
-        strokes.push({ a, b, color: particleColor, kind: 'particle' })
-      }
+    if (pos) pathHeads.push(pos)
   }
   const sl = batch.slice
   if (sl) {
@@ -307,6 +303,7 @@ export function volumeFigure(
     luminous,
     concentrations: luminous ? concentrations(batch.global3, frame) : [],
     marks,
+    pathHeads,
     strokes,
     spacing,
     theme,

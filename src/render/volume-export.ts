@@ -1,7 +1,8 @@
 import { spatialInk, particleInk } from './light-ink'
 import { Matrix4, Vector4 } from 'three'
 import type { XYZ } from '../contracts'
-import { headRadius, type VolumeFigure } from './volume-figure'
+import { particleColor } from './analysis'
+import { headRadius, pathHeadRadius, type VolumeFigure } from './volume-figure'
 import { depthOpacity, depthFraction, distanceFade, radialGain, ribbonWidth } from './depth'
 import { colorAt } from './scales'
 
@@ -231,6 +232,26 @@ export function projectedSvg(
         ' L' +
         coords(b) +
         '"/>',
+    })
+  }
+  // The shader's light comes from the upper left. Share one object-relative
+  // highlight across editable circles, with flat ink for print and no blur.
+  let headFill = particleColor
+  for (const point of f.pathHeads) {
+    const clipped = clipSegment(point, point, m, pw, ph)
+    if (!clipped) continue
+    if (f.style.theme !== 'paper' && headFill === particleColor) {
+      gradients.push(
+        '<radialGradient id="path-head" fx="33%" fy="28%">' +
+          '<stop stop-color="#fbb1d1"/><stop offset=".45" stop-color="#d73789"/>' +
+          `<stop offset="1" stop-color="${particleColor}"/></radialGradient>`,
+      )
+      headFill = 'url(#path-head)'
+    }
+    const [x, y, depth] = clipped[0]
+    items.push({
+      depth,
+      xml: `<circle data-kind="particle" cx="${x}" cy="${y}" r="${pathHeadRadius * scale}" fill="${headFill}"/>`,
     })
   }
   for (const v of f.arrows) {

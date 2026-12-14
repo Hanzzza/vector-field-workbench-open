@@ -5,7 +5,8 @@ import * as T from 'three'
 import type { XYZ } from '../contracts'
 import type { DepthMaterial } from './depth'
 import type { particleUniforms } from './particle-material'
-import { headRadius, type VolumeFigure, type SpatialStroke } from './volume-figure'
+import { particleColor } from './analysis'
+import { headRadius, pathHeadRadius, type VolumeFigure, type SpatialStroke } from './volume-figure'
 import { TrailFlares } from './trail-flares'
 import { StreamRibbons } from './stream-ribbons'
 
@@ -17,6 +18,7 @@ export class VolumeLayer {
   private readonly rodShape = new T.CylinderGeometry(1, 1, 1, 5, 1, true)
   private readonly headShape = new T.ConeGeometry(1, 1, 6)
   private readonly zeroShape = new T.BoxGeometry(2, 2, 2)
+  private readonly pathHeads: T.Points<T.BufferGeometry, T.ShaderMaterial>
   readonly flares: TrailFlares
   readonly ribbons: StreamRibbons
   rods?: T.InstancedMesh
@@ -29,7 +31,44 @@ export class VolumeLayer {
     depth.apply(this.material)
     this.flares = new TrailFlares(depth)
     this.ribbons = new StreamRibbons(depth, view)
-    this.scene.add(this.ribbons, this.flares)
+    // A sphere impostor at each visible trajectory endpoint. Its centre is
+    // depth-tested in 3D, but the halo never writes into the depth buffer.
+    this.pathHeads = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
+      uniforms: {
+        pixelRatio: view.pixelRatio,
+        radius: { value: pathHeadRadius },
+        ink: { value: new T.Color(particleColor) },
+        glow: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      vertexShader: `
+        uniform float pixelRatio, radius;
+        void main() {
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+          gl_PointSize = 5. * radius * pixelRatio;
+        }`,
+      fragmentShader: `
+        uniform vec3 ink;
+        uniform float glow;
+        void main() {
+          vec2 p = 5. * (gl_PointCoord - .5);
+          float r = length(p);
+          float aa = max(.01, .55 * fwidth(r));
+          float body = 1. - smoothstep(1. - aa, 1. + aa, r);
+          float halo = glow * .34 * exp(-2.8 * max(r - 1., 0.)) * (1. - smoothstep(2., 2.5, r));
+          vec3 n = vec3(p, sqrt(max(0., 1. - r*r)));
+          float light = max(0., dot(n, normalize(vec3(-.42, -.52, 1.))));
+          vec3 dye = linearToOutputTexel(vec4(ink, 1.)).rgb;
+          vec3 surface = mix(dye * (.86 + .48 * light), vec3(1., .83, .89), .76 * pow(light, 7.));
+          gl_FragColor = vec4(mix(dye, surface, body), mix(halo, 1., body));
+        }`,
+    }))
+    this.pathHeads.frustumCulled = false
+    this.pathHeads.visible = false
+    this.pathHeads.renderOrder = 3
+    this.scene.add(this.ribbons, this.flares, this.pathHeads)
   }
   private mesh(old: T.InstancedMesh | undefined, shape: T.BufferGeometry, count: number) {
     if (old && old.instanceMatrix.count >= count) {
@@ -62,6 +101,21 @@ export class VolumeLayer {
     }
   }
   update(fig: VolumeFigure, stats?: DOMStringMap) {
+    const heads = this.pathHeads
+    heads.visible = fig.pathHeads.length > 0
+    if (heads.visible) {
+      const shape = heads.geometry
+      let positions = shape.getAttribute('position')
+      if (!positions || positions.count < fig.pathHeads.length) {
+        shape.dispose()
+        positions = new T.Float32BufferAttribute(new Float32Array(3 * fig.pathHeads.length), 3)
+        shape.setAttribute('position', positions)
+      }
+      fig.pathHeads.forEach((p, i) => positions.setXYZ(i, ...p))
+      positions.needsUpdate = true
+      shape.setDrawRange(0, fig.pathHeads.length)
+      heads.material.uniforms.glow.value = fig.style.theme === 'dark' ? 1 : 0
+    }
     const n = fig.arrows.length
     this.rods = this.mesh(this.rods, this.rodShape, n)
     this.heads = this.mesh(this.heads, this.headShape, n)
@@ -172,6 +226,8 @@ export class VolumeLayer {
     this.material.dispose()
     this.ribbons.dispose()
     this.flares.dispose()
+    this.pathHeads.geometry.dispose()
+    this.pathHeads.material.dispose()
     this.segments?.geometry.dispose()
     ;(this.segments?.material as T.Material | undefined)?.dispose()
   }
