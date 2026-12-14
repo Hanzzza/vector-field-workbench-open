@@ -4,6 +4,7 @@
 import { seedMirrors, seedOrbit, crossingSeed } from './symmetric-seeds'
 import { maxLightTrails, maxVolumeLines } from '../contracts'
 import type { Line3, VolumeAxes, XYZ } from '../contracts'
+import type { vortexLattice } from './periodic-cells'
 import { trace } from './streamline'
 
 export function* integrationSteps3(
@@ -12,8 +13,9 @@ export function* integrationSteps3(
   seed: XYZ,
   steps = 2048,
   tolerance = 1e-6,
+  maxStep?: number,
 ) {
-  const line = yield* trace(at, axes, seed, { budget: 2 * steps, relativeTolerance: tolerance })
+  const line = yield* trace(at, axes, seed, { budget: 2 * steps, relativeTolerance: tolerance, maxStep })
   return { ...line, magnitudes: Float64Array.from(line.magnitudes) }
 }
 
@@ -56,6 +58,45 @@ function fluxSection(axes: VolumeAxes, line: Line3 & { magnitudes: Float64Array 
   }
 }
 
+// Distribute the line budget across the vortices before adding depth
+// layers. A symmetry-plane seed would instead trace a separatrix. Only
+// seeds are prescribed here: the original field still determines every
+// point, direction, magnitude, closure and boundary stop.
+function* vortexSeeds(
+  axes: VolumeAxes,
+  [x, y]: NonNullable<ReturnType<typeof vortexLattice>>,
+  count: number,
+): Generator<XYZ> {
+  const cells = [x, y].map(({ x: origin, size }, axis) => {
+    const { min, max } = axes[axis]
+    const first = Math.ceil((min - origin) / size - 0.5 - 1e-10)
+    const end = Math.ceil((max - origin) / size - 0.5 - 1e-10)
+    return Array.from({ length: end - first }, (_, i) => origin + (first + i + 0.5) * size)
+  })
+  const [xs, ys] = cells
+  const n = xs.length * ys.length
+  if (!n) return
+  const z = axes[2]
+  // Interleave rows in the preview. The same cell gets a different
+  // orbit at each height, so XY projection also reveals the nested flow.
+  for (let level = 0; level < Math.ceil(count / n); level++) {
+    for (let cell = 0; cell < n; cell++) {
+      const layers = Math.floor(((cell + 1) * count) / n) - Math.floor((cell * count) / n)
+      if (level >= layers) continue
+      const row = Math.floor(cell / xs.length)
+      const cx = xs[(cell + row) % xs.length],
+        cy = ys[row]
+      const fraction = (level + 0.5) / layers
+      // Alternate large/small orbits so the sampled cross-section does
+      // not suggest a vortex that grows monotonically in the z direction.
+      const rank = level % 2 ? level >> 1 : layers - 1 - (level >> 1)
+      const radius = 0.19 + 0.28 * ((rank + 0.5) / layers)
+      const offset = cy + radius * y.size <= axes[1].max ? radius : -radius
+      yield [Math.max(axes[0].min, cx), cy + offset * y.size, z.min + fraction * (z.max - z.min)]
+    }
+  }
+}
+
 // The lattice permutation visits all strata before repeating. The exclusion index
 // is shared across accepted curves and measured in fractions of the volume axes.
 export function* volumeLinePlacement(
@@ -64,11 +105,34 @@ export function* volumeLinePlacement(
   budget: number,
   inherited: readonly XYZ[] = [],
   luminous = false,
+  lattice?: ReturnType<typeof vortexLattice>,
 ) {
   const count = Math.min(luminous ? maxLightTrails : maxVolumeLines, Math.max(0, Math.floor(budget))),
     side = 9,
     cells = side ** 3
   const lines: (Line3 & { magnitudes: Float64Array })[] = []
+  function* solve(seed: XYZ, allowance: number, maxStep?: number) {
+    const path = integrationSteps3(at, axes, seed, Math.min(512, Math.floor(allowance / 2)), 5e-7, maxStep)
+    let trial = path.next()
+    while (!trial.done) {
+      yield lines
+      trial = path.next()
+    }
+    return trial.value
+  }
+  if (lattice && !luminous && count) {
+    const maxStep = Math.min(lattice[0].size, lattice[1].size) / 32
+    let remaining = 48000
+    for (const anchor of vortexSeeds(axes, lattice, count)) {
+      if (remaining < 6) break
+      yield lines
+      const line = yield* solve(anchor, remaining, maxStep)
+      if (line.points.length < 2) continue
+      lines.push({ ...line, anchor })
+      remaining -= line.points.length - 1
+    }
+    return lines
+  }
   const pitch = 0.48 / Math.cbrt(Math.max(1, count)),
     widths = axes.map((a) => a.max - a.min)
   const grid = (v: number, i: number) => (v - axes[i].min) / (widths[i] * pitch)
@@ -117,18 +181,6 @@ export function* volumeLinePlacement(
     return false
   }
   const mirrors = count > 1 ? seedMirrors(axes, at) : []
-  // Do not insert a partial orbit: the greedy index would immediately
-  // reject its partners. Budget, clipping and spacing must be decided
-  // against the same previous set for all seeds in the group.
-  function* solve(seed: XYZ, allowance: number) {
-    const path = integrationSteps3(at, axes, seed, Math.min(512, Math.floor(allowance / 2)), 5e-7)
-    let trial = path.next()
-    while (!trial.done) {
-      yield lines
-      trial = path.next()
-    }
-    return trial.value
-  }
   const shifts = [0.754877666, 0.56984029, 0.43851]
   // Two additional jittered passes probe still-empty regions after the first lattice.
   for (let k = -inherited.length; k < 3 * cells && lines.length < count && remaining > 6; k++) {
@@ -181,13 +233,18 @@ export function* volumeLinePlacement(
       seeds.some((p) => near(p, exclusion))
     )
       continue
+    // Accept a symmetry group atomically so it cannot crowd out its own partners.
     const group: typeof lines = []
     let required = 0
     for (const anchor of seeds) {
       const line = group.length ? yield* solve(anchor, remaining) : initial
       let lo = 0,
         hi = line.points.length - 1
-      if (!luminous) {
+      if (!luminous && line.stops.includes('closed')) {
+        // A closed orbit is indivisible. Try another seed instead of
+        // chopping a gap in an already integrated loop.
+        if (line.points.some((p) => near(p, 0.45))) break
+      } else if (!luminous) {
         // Reference streamlines honour spacing. Optical guides follow
         // their whole trajectories to a true boundary or solver stop.
         lo = hi = line.points.indexOf(anchor)
@@ -221,8 +278,9 @@ export function globalStreamlines(
   budget: number,
   inherited: readonly XYZ[] = [],
   luminous = false,
+  lattice?: ReturnType<typeof vortexLattice>,
 ) {
-  const job = volumeLinePlacement(at, axes, budget, inherited, luminous)
+  const job = volumeLinePlacement(at, axes, budget, inherited, luminous, lattice)
   let step = job.next()
   while (!step.done) step = job.next()
   return step.value

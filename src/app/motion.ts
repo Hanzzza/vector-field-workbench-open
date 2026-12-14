@@ -31,7 +31,7 @@ export function movieWarning(spec: SizeCheck, deviceGiB?: number) {
 
 export async function renderMovie(
   spec: MovieSpec,
-  draw: (out: HTMLCanvasElement, phase: number) => void,
+  draw: (out: HTMLCanvasElement, phase: number) => void | Promise<void>,
   ready: ((elapsed: number) => boolean) | undefined,
   signal: AbortSignal,
   report: (number: number) => void,
@@ -64,7 +64,7 @@ export async function renderMovie(
     worker.onmessageerror = () => finish(Error('无法读取编码结果'))
     // Backpressure keeps at most one raw frame in flight. Wait for the
     // requested sample to commit before advancing particle time or drawing.
-    function send(index: number, deadline = performance.now() + 30000) {
+    async function send(index: number, deadline = performance.now() + 30000) {
       if (closed) return
       try {
         if (ready && !ready((index * spec.seconds) / spec.frames)) {
@@ -72,7 +72,8 @@ export async function renderMovie(
           frame = requestAnimationFrame(() => send(index, deadline))
           return
         }
-        draw(canvas, index / spec.frames)
+        await draw(canvas, index / spec.frames)
+        if (closed) return
         const pixels = ctx!.getImageData(0, 0, spec.width, spec.height).data.buffer as ArrayBuffer
         const next = index + 1
         worker.postMessage({ ...spec, index, next, pixels } satisfies MovieInput, [pixels])

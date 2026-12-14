@@ -37,16 +37,20 @@ export function VolumeExport({
     return v
   }
   const action = live ? 'live' : particles ? 'particles' : luminous ? 'light' : 'orbit'
-  function movie(clean: boolean, fixedPhase?: number, route?: CameraPath) {
+  function movie(clean: boolean, fixedPhase?: number, route?: CameraPath, figure?: VolumeFigure) {
     const v = engine()
     const start = v.lightPhase
-    return (canvas: HTMLCanvasElement, p: number) =>
-      v.capture(
-        canvas,
-        action === 'light' ? start + p : fixedPhase,
-        route && route.move !== 'fixed' ? cameraAt(route, p) : undefined,
-        clean,
-      )
+    return (canvas: HTMLCanvasElement, p: number) => {
+      const draw = () =>
+        v.capture(
+          canvas,
+          action === 'light' ? start + p : fixedPhase,
+          route && route.move !== 'fixed' ? cameraAt(route, p) : undefined,
+          clean,
+        )
+      if (figure) v.withPrint(figure, draw)
+      else draw()
+    }
   }
   function freezeVector(_moving: boolean, figure?: VolumeFigure) {
     const project = engine().freezeProjection(figure)
@@ -68,6 +72,7 @@ export function VolumeExport({
         id,
         extended,
         unresolved,
+        movie: (clean: boolean, phase?: number, route?: CameraPath) => movie(clean, phase, route, figure),
         preview: (out: HTMLCanvasElement, _phase: number, clean = false) =>
           v.withPrint(figure, () => v.capture(out, undefined, undefined, clean)),
         freezeVector: (moving: boolean) => freezeVector(moving, figure),
@@ -79,6 +84,7 @@ export function VolumeExport({
     <ExportStudio
       spatial
       prepare={prepare}
+      releasePrint={() => view()?.releasePrint()}
       ratio={() => view()?.aspect || 1.5}
       action={action}
       clock={particles ? () => engine().particleClock : undefined}

@@ -158,9 +158,12 @@ export function volumeFigure(
       .slice(1)
       .map((b, i) => Math.hypot(b[0] - local[i][0], b[1] - local[i][1], b[2] - local[i][2]))
     const total = lengths.reduce((a, b) => a + b, 0)
+    if (!total) return
+    const closed = points[0].every((u, j) => u === points.at(-1)![j])
     const first = strokes.length
+    const gap = closed ? total / Math.max(1, Math.round(total / (2 * spacing))) : 2 * spacing
     let arc = 0,
-      next = Math.min(spacing, total / 2)
+      next = Math.min(gap / 2, total / 2)
     for (let i = 1; i < points.length; i++) {
       const a = local[i - 1],
         b = local[i]
@@ -175,19 +178,27 @@ export function volumeFigure(
       if ((!luminous || kind === 'slice') && d > 0 && arc + d >= next) {
         const k = (next - arc) / d,
           p: XYZ = [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * k) as [number, number, number]
-        const tip: XYZ = [0, 1, 2].map(
-          (j) => p[j] + ((b[j] - a[j]) / d) * Math.min(spacing * 0.42, total * 0.42),
-        ) as [number, number, number]
-        arrows.push({ a: p, b: tip, color, cone: kind !== 'slice', index: -1 })
-        next += spacing * 2
+        // Sample the tip on the polyline. Extrapolating a tangent on
+        // tight bends can make the arrow point away from its own orbit.
+        const end = next + Math.min(spacing * 0.42, total * (closed ? 0.065 : 0.42), total - next)
+        let j = i,
+          start = arc
+        while (j < lengths.length && start + lengths[j - 1] < end) {
+          start += lengths[j - 1]
+          j++
+        }
+        const f = lengths[j - 1] ? Math.min(1, (end - start) / lengths[j - 1]) : 1
+        const tip = local[j - 1].map((v, axis) => v + f * (local[j][axis] - v)) as [number, number, number]
+        if (tip.some((v, axis) => v !== p[axis]))
+          arrows.push({ a: p, b: tip, color, cone: kind !== 'slice', index: -1 })
+        next += gap
       }
       arc += d
     }
-    if (luminous && kind !== 'slice' && total > 0) {
+    if (luminous && kind !== 'slice') {
       const seed = anchor ? points.findIndex((p) => p.every((u, j) => u === anchor[j])) : 0
       const i = Math.max(0, seed)
       const [x, y, z] = local[i]
-      const closed = points[0].every((u, j) => u === points.at(-1)![j])
       const rate = 1.08 + 0.23 * Math.sin(8.1 * x + 4.3 * y - 11.8 * z)
       const frequency = closed ? Math.max(1, Math.round(total * rate)) / total : rate
       const start =

@@ -88,13 +88,10 @@ function cell(edge: Phase, bounds: GridAxis) {
   const x = origin + 2 * size * Math.round(((center - origin) / size - 1) / 2)
   return { size, x, count: (bounds.max - bounds.min) / size }
 }
-export function periodicCells(request: SampleRequest) {
-  const { axes, flow, environment: env } = request
+function harmonicPair(request: SampleRequest) {
+  const env = request.environment
   const model = env?.model
   if (
-    !flow ||
-    flow.mode !== 'densityB' ||
-    axes.length !== 2 ||
     env?.definitions.length ||
     model?.potential ||
     model?.polar ||
@@ -104,6 +101,34 @@ export function periodicCells(request: SampleRequest) {
   const p = product(request.programs[0], request),
     q = product(request.programs[1], request)
   if (!p || !q || !matched(p.x, q.x) || !matched(p.y, q.y)) return
+  return { p, q }
+}
+
+// A literal zero vertical component and cancelling diagonal derivatives
+// prove a stack of identical, divergence-free cells. Never assume this from
+// samples alone: even a tiny vertical drift makes these open spatial curves.
+export function vortexLattice(request: SampleRequest) {
+  const { axes, programs } = request
+  const r = programs[2]
+  if (axes.length !== 3 || r?.length !== 1 || r[0].op !== 'literal' || r[0].value !== 0) return
+  const pair = harmonicPair(request)
+  if (!pair) return
+  const { p, q } = pair
+  const dx = p.c * p.x.slope * (p.x.fn === 'sin' ? 1 : -1)
+  const dy = q.c * q.y.slope * (q.y.fn === 'sin' ? 1 : -1)
+  if (!Number.isFinite(dx) || !dx || dx !== -dy) return
+  const x = cell(p.x, axes[0]),
+    y = cell(q.y, axes[1])
+  if (![x, y].every((a) => a.count >= 1 && a.count <= 32 && Math.abs(a.x / a.size) < 1e7)) return
+  return [x, y] as const
+}
+
+export function periodicCells(request: SampleRequest) {
+  const { axes, flow } = request
+  if (flow?.mode !== 'densityB' || axes.length !== 2) return
+  const pair = harmonicPair(request)
+  if (!pair) return
+  const { p, q } = pair
   const focus = request.visibleAxes ?? axes
   const a = cell(p.x, focus[0]),
     b = cell(q.y, focus[1])

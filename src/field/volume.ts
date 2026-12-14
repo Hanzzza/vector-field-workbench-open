@@ -4,6 +4,7 @@ import { sampleVolumeDensity } from './volume-density'
 import { fieldEvaluator } from './calculus'
 import { planeFlow } from './flow'
 import { normalIndex, planeIndices } from './space'
+import { vortexLattice } from './periodic-cells'
 import { integrate3, globalStreamlines } from './streamline3'
 
 export function addVolume(
@@ -48,6 +49,7 @@ export function addVolume(
       req.volume.globalLines,
       [],
       req.flow?.light3,
+      vortexLattice(req),
     )
   }
   if (slice.axis === 'off') return

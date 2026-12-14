@@ -21,8 +21,8 @@ export function beginLinePlacement(req: SampleRequest, batch: SampleBatch, previ
     }
     return first
   })
-  addVolume(req, batch, (at, axes, count, inherited, luminous) => {
-    const job = volumeLinePlacement(at, axes, count, inherited, luminous)
+  addVolume(req, batch, (at, axes, count, inherited, luminous, lattice) => {
+    const job = volumeLinePlacement(at, axes, count, inherited, luminous, lattice)
     const first = job.next().value
     advance = () => {
       const step = job.next()

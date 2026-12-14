@@ -49,7 +49,7 @@ async function configuration({ width, height, fps, format }: Settings) {
  * bounds the number of raw surfaces retained by the platform codec. */
 export async function encodeVideo(
   settings: Settings,
-  draw: (canvas: HTMLCanvasElement, progress: number) => void,
+  draw: (canvas: HTMLCanvasElement, progress: number) => void | Promise<void>,
   ready: ((elapsed: number) => boolean) | undefined,
   signal: AbortSignal,
   report: (n: number) => void,
@@ -118,7 +118,8 @@ export async function encodeVideo(
         if (encoder.encodeQueueSize < 4 && (!ready || ready(i / fps))) break
         await tick()
       }
-      draw(surface, i / frames)
+      await draw(surface, i / frames)
+      signal.throwIfAborted()
       const frame = new VideoFrame(surface, { timestamp: time(i), duration: time(i + 1) - time(i) })
       try {
         encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 })

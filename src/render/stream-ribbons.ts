@@ -10,8 +10,8 @@ const vertex =
 attribute vec3 beforePoint, startPoint, endPoint, afterPoint, ink;
 uniform float cssHeight, pixelRatio, weight;
 attribute vec4 ray;
-#ifdef LIGHT_TRACE
 attribute vec3 inkEnd;
+#ifdef LIGHT_TRACE
 attribute float intensity;
 varying float energy, depthKey;
 #endif
@@ -56,9 +56,8 @@ void main() {
   p.xy+=side*edge*(2.0*w/(cssHeight*projectionMatrix[1][1]));
   gl_Position=projectionMatrix*vec4(p,1.0);
   border=vec2(edge,0.5*diameter)*pixelRatio;
-  lineInk=vec4(ink,opacityAt(u)*distanceFade(u));
+  lineInk=vec4(mix(ink,inkEnd,position.x),opacityAt(u)*distanceFade(u));
   #ifdef LIGHT_TRACE
-  lineInk.rgb=mix(ink,inkEnd,position.x);
   energy=intensity*mix(.32,1.58,focus);
   #endif
 }
@@ -353,18 +352,16 @@ export class StreamRibbons extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMat
       }
       c.set(s.color)
       ink.setXYZ(i, c.r, c.g, c.b)
-      if (luminous) {
-        // Reconstruct a shared vertex colour from the two incident segment
-        // midpoints in linear RGB. Never bleed between unrelated curves.
-        if (prev?.b === s.a) {
-          const r = (inkEnd.getX(i - 1) + c.r) / 2
-          const g = (inkEnd.getY(i - 1) + c.g) / 2
-          const blue = (inkEnd.getZ(i - 1) + c.b) / 2
-          inkEnd.setXYZ(i - 1, r, g, blue)
-          ink.setXYZ(i, r, g, blue)
-        }
-        inkEnd.setXYZ(i, c.r, c.g, c.b)
+      // Reconstruct a shared vertex colour from the two incident segment
+      // midpoints in linear RGB. Never bleed between unrelated curves.
+      if (prev?.b === s.a) {
+        const r = (inkEnd.getX(i - 1) + c.r) / 2
+        const g = (inkEnd.getY(i - 1) + c.g) / 2
+        const blue = (inkEnd.getZ(i - 1) + c.b) / 2
+        inkEnd.setXYZ(i - 1, r, g, blue)
+        ink.setXYZ(i, r, g, blue)
       }
+      inkEnd.setXYZ(i, c.r, c.g, c.b)
     }
     if (luminous) {
       this.material.uniforms.exposure.value = Math.min(
@@ -376,7 +373,7 @@ export class StreamRibbons extends T.Mesh<T.InstancedBufferGeometry, T.ShaderMat
       intensity.needsUpdate = true
     }
     for (const attr of [before, a, b, after, ink, phases, inkEnd]) {
-      if (!luminous && (attr === phases || attr === inkEnd)) continue
+      if (!luminous && attr === phases) continue
       attr.clearUpdateRanges()
       attr.addUpdateRange(0, attr.itemSize * n)
       attr.needsUpdate = true

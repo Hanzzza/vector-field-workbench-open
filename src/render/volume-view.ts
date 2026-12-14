@@ -13,9 +13,8 @@ import { Tracers, type VelocityQuery } from './advection'
 import { particleInk } from './light-ink'
 import type { AnimationSettings, SampleBatch, VolumeAxes, Orbit, Slice, XYZ } from '../contracts'
 import { cubeFrame, normalIndex } from '../field/space'
-import { headRadius, type VolumeFigure, type SpatialStroke } from './volume-figure'
-import { TrailFlares } from './trail-flares'
-import { StreamRibbons } from './stream-ribbons'
+import type { VolumeFigure } from './volume-figure'
+import { VolumeLayer } from './volume-layer'
 import { compassLayout, viewDirection, type ViewTarget } from './orientation'
 import { drawOverlay, projectedSvg } from './volume-export'
 
@@ -25,15 +24,12 @@ export class VolumeView {
   private readonly scene = new T.Scene()
   private camera: T.PerspectiveCamera | T.OrthographicCamera = new T.PerspectiveCamera(38, 1, 0.01, 1000)
   private controls: OrbitControls
-  private readonly material = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
-  private readonly rodShape = new T.CylinderGeometry(1, 1, 1, 5, 1, true)
-  private readonly headShape = new T.ConeGeometry(1, 1, 6)
-  private readonly zeroShape = new T.BoxGeometry(2, 2, 2)
   private readonly depth = new DepthMaterial()
   private tails?: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
   private readonly particleStyle = particleUniforms()
-  private readonly flares = new TrailFlares(this.depth)
-  private readonly ribbons = new StreamRibbons(this.depth, this.particleStyle)
+  private layer = new VolumeLayer(this.depth, this.particleStyle)
+  private printLayer?: VolumeLayer
+  private printFigure?: VolumeFigure
   private particleConfig = ''
   private readonly trailFrames = 12
   private particleFrame = 0
@@ -43,15 +39,10 @@ export class VolumeView {
   private trailStrength = new Uint8Array(0)
   private trailCursor = 0
   private velocityQuery?: VelocityQuery
-  private rods?: T.InstancedMesh
-  private heads?: T.InstancedMesh
-  private zeros?: T.InstancedMesh
   private cloud?: Tracers
   private nuclei?: T.Points<T.BufferGeometry, T.ShaderMaterial>
   private points?: T.Points<T.BufferGeometry, T.ShaderMaterial>
   particleClock?: ParticleClock
-  private segments?: T.LineSegments
-  private guideVertices = 0
   private readonly software: boolean
   private movieSize?: { w: number; h: number }
   private fig?: VolumeFigure
@@ -72,8 +63,7 @@ export class VolumeView {
     private onState: (s: string) => void,
     private onOrientation?: (tips: ReturnType<typeof compassLayout>) => void,
   ) {
-    this.depth.apply(this.material)
-    this.scene.add(this.ribbons, this.flares)
+    this.scene.add(this.layer.scene)
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -215,7 +205,8 @@ export class VolumeView {
     }, 400)
   }
   private restored = () => {
-    this.ribbons.invalidateDepth()
+    this.layer.ribbons.invalidateDepth()
+    this.printLayer?.ribbons.invalidateDepth()
     this.paused = false
     clearTimeout(this.timer)
     this.contextRecovery = this.renderer.getContext().getExtension('WEBGL_lose_context')
@@ -449,12 +440,12 @@ export class VolumeView {
     return new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   }
   private paint(camera: T.Camera, clean = false) {
-    this.ribbons.prepareDepth(this.renderer, camera)
-    if (clean) this.segments?.geometry.setDrawRange(this.guideVertices, Infinity)
+    this.layer.ribbons.prepareDepth(this.renderer, camera)
+    if (clean) this.layer.segments?.geometry.setDrawRange(this.layer.guideVertices, Infinity)
     try {
       this.renderer.render(this.scene, camera)
     } finally {
-      if (clean) this.segments?.geometry.setDrawRange(0, Infinity)
+      if (clean) this.layer.segments?.geometry.setDrawRange(0, Infinity)
     }
   }
   private draw() {
@@ -475,41 +466,11 @@ export class VolumeView {
     this.canvas.dataset.paintMs = String(performance.now() - start)
     this.canvas.dataset.frame = String(Number(this.canvas.dataset.frame ?? 0) + 1)
   }
-  private mesh(old: T.InstancedMesh | undefined, shape: T.BufferGeometry, count: number) {
-    if (old && old.instanceMatrix.count >= count) {
-      old.count = count
-      return old
-    }
-    if (old) {
-      this.scene.remove(old)
-      old.dispose()
-    }
-    const mesh = new T.InstancedMesh(shape, this.material, Math.max(1, count))
-    mesh.count = count
-    mesh.frustumCulled = false
-    this.scene.add(mesh)
-    return mesh
-  }
-  private anchors(shape: T.BufferGeometry, points: Float32Array, roles: Float32Array) {
-    for (const [name, data, size] of [
-      ['fieldAnchor', points, 3],
-      ['fieldRole', roles, 1],
-    ] as const) {
-      const prev = shape.getAttribute(name)
-      if (prev && prev.array.length >= data.length) {
-        prev.array.set(data)
-        prev.needsUpdate = true
-      } else {
-        if (prev) shape.dispose()
-        shape.setAttribute(name, new T.InstancedBufferAttribute(data, size))
-      }
-    }
-  }
   setDepth(style: VolumeFigure['style']) {
     if (!this.fig || this.fig.style === style) return
     this.fig = { ...this.fig, style }
     this.depth.update(this.fig)
-    this.ribbons.invalidateDepth()
+    this.layer.ribbons.invalidateDepth()
     this.draw()
   }
   update(fig: VolumeFigure, id: number) {
@@ -519,106 +480,7 @@ export class VolumeView {
     this.revision = id
     this.canvas.dataset.meshBuilds = String(Number(this.canvas.dataset.meshBuilds ?? 0) + 1)
     this.scene.background = new T.Color(fig.theme.background)
-    const n = fig.arrows.length
-    this.rods = this.mesh(this.rods, this.rodShape, n)
-    this.heads = this.mesh(this.heads, this.headShape, n)
-    this.heads.renderOrder = 2
-    const pose = new T.Object3D(),
-      up = new T.Vector3(0, 1, 0),
-      v = new T.Vector3(),
-      a = new T.Vector3(),
-      color = new T.Color()
-    const anchors = new Float32Array(n * 3),
-      roles = new Float32Array(n)
-    fig.arrows.forEach((g, i) => {
-      anchors.set(g.sample ?? g.a, 3 * i)
-      roles[i] = g.index >= 0 ? 0 : g.cone ? 1 : 2
-      a.fromArray(g.a)
-      v.fromArray(g.b).sub(a)
-      const len = v.length()
-      v.normalize()
-      pose.quaternion.setFromUnitVectors(up, v)
-      const radius = headRadius(len, fig.spacing, fig.style.width, !!g.cone)
-      const rod = g.cone ? 0 : len * 0.68
-      pose.position.copy(a).addScaledVector(v, rod / 2)
-      pose.scale.set(radius * 0.37, rod, radius * 0.37)
-      pose.updateMatrix()
-      this.rods!.setMatrixAt(i, pose.matrix)
-      this.rods!.setColorAt(i, color.set(g.color))
-      pose.position.copy(a).addScaledVector(v, (rod + len) / 2)
-      pose.scale.set(radius, len - rod, radius)
-      pose.updateMatrix()
-      this.heads!.setMatrixAt(i, pose.matrix)
-      this.heads!.setColorAt(i, color)
-    })
-    for (const shape of [this.rodShape, this.headShape]) {
-      this.anchors(shape, anchors, roles)
-    }
-    const zero = fig.marks.filter((m) => !m.invalid)
-    this.canvas.dataset.zeroMarks = String(zero.length)
-    this.zeros = this.mesh(this.zeros, this.zeroShape, zero.length)
-    const zeroAnchors = new Float32Array(zero.length * 3)
-    zero.forEach((g, i) => zeroAnchors.set(g.p, 3 * i))
-    this.anchors(this.zeroShape, zeroAnchors, new Float32Array(zero.length).fill(-1))
-    pose.quaternion.identity()
-    pose.scale.setScalar(Math.min(0.024, fig.spacing * 0.085))
-    zero.forEach((g, i) => {
-      pose.position.fromArray(g.p)
-      pose.updateMatrix()
-      this.zeros!.setMatrixAt(i, pose.matrix)
-      this.zeros!.setColorAt(i, color.set(fig.theme.zero))
-    })
-    for (const mesh of [this.rods, this.heads, this.zeros]) {
-      mesh.instanceMatrix.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-      mesh.boundingSphere = null
-    }
-    if (this.segments) {
-      this.scene.remove(this.segments)
-      this.segments.geometry.dispose()
-      ;(this.segments.material as T.Material).dispose()
-    }
-    const curves: SpatialStroke[] = []
-    const positions: number[] = [],
-      colors: number[] = []
-    function segment(a: XYZ, b: XYZ, c: string) {
-      positions.push(...a, ...b)
-      color.set(c)
-      colors.push(color.r, color.g, color.b, color.r, color.g, color.b)
-    }
-    // Keep only the bounding box in a removable prefix. Slice outlines,
-    // invalid marks and real trajectories are data even in a clean export.
-    for (const s of fig.strokes) if (s.kind === 'frame') segment(s.a, s.b, s.color)
-    this.guideVertices = positions.length / 3
-    for (const s of fig.strokes) {
-      if (s.kind === 'frame') continue
-      if (s.kind === 'global' || s.kind === 'streamline') curves.push(s)
-      else if (s.kind !== 'axis') segment(s.a, s.b, s.color)
-    }
-    this.ribbons.material.uniforms.night.value = fig.style.theme === 'dark' ? 1 : 0
-    this.ribbons.material.uniforms.paper.value = fig.style.theme === 'paper' ? 1 : 0
-    this.ribbons.update(curves, fig.style.width, fig.luminous)
-    this.flares.update(fig.style.theme === 'dark' ? fig.concentrations : [], fig.colored)
-    this.canvas.dataset.ribbons = String(curves.length)
-    for (const m of fig.marks)
-      if (m.invalid) {
-        const r = fig.spacing * 0.13,
-          [x, y, z] = m.p
-        segment([x - r, y - r, z - r], [x + r, y + r, z + r], fig.theme.invalid)
-        segment([x + r, y - r, z - r], [x - r, y + r, z + r], fig.theme.invalid)
-      }
-    const geo = new T.BufferGeometry()
-    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-    geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    // Axes, frame and slice guides retain a technical hairline.
-    const lineMaterial = new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })
-    if ((fig.luminous || fig.style.particlesOnly) && fig.style.theme === 'dark') lineMaterial.opacity = 0.5
-    this.segments = new T.LineSegments(geo, lineMaterial)
-    this.scene.add(this.segments)
-    this.canvas.dataset.arrowCount = String(n)
-    this.canvas.dataset.instances = String(fig.arrows.filter((a) => a.index >= 0).length)
-    this.canvas.dataset.globalSegments = String(fig.strokes.filter((s) => s.kind === 'global').length)
-    this.canvas.dataset.lines = String(fig.strokes.filter((s) => s.kind === 'streamline').length)
+    this.layer.update(fig, this.canvas.dataset)
     this.draw()
   }
   pick(x: number, y: number, slice: Slice): { index?: number; point?: XYZ; densityPoint?: XYZ } | null {
@@ -637,16 +499,16 @@ export class VolumeView {
       p[i] = slice.value
       return this.fig.axes.every((a, j) => p[j] >= a.min && p[j] <= a.max) ? { point: p } : null
     }
-    const hits = ray.intersectObjects([this.heads!, this.rods!, this.zeros!], false)
+    const hits = ray.intersectObjects([this.layer.heads!, this.layer.rods!, this.layer.zeros!], false)
     for (const hit of hits) {
       if (hit.instanceId === undefined) continue
       const idx =
-        hit.object === this.zeros
+        hit.object === this.layer.zeros
           ? this.fig.marks.filter((m) => !m.invalid)[hit.instanceId].index
           : this.fig.arrows[hit.instanceId].index
       if (idx < 0) continue
       const anchor =
-        hit.object === this.zeros
+        hit.object === this.layer.zeros
           ? this.fig.marks.find((m) => m.index === idx)!.p
           : this.fig.arrows[hit.instanceId].sample!
       const direction = this.camera.getWorldDirection(new T.Vector3()).negate().toArray() as XYZ
@@ -660,7 +522,7 @@ export class VolumeView {
           true,
         ) > 0
       )
-        return hit.object !== this.zeros && this.fig.arrows[hit.instanceId].densityPoint
+        return hit.object !== this.layer.zeros && this.fig.arrows[hit.instanceId].densityPoint
           ? { densityPoint: this.fig.arrows[hit.instanceId].densityPoint }
           : { index: idx }
     }
@@ -682,7 +544,7 @@ export class VolumeView {
   private glowPhase = 0
   setLight(options?: AnimationSettings) {
     cancelAnimationFrame(this.glowTick)
-    const u = this.ribbons.material.uniforms
+    const u = this.layer.ribbons.material.uniforms
     if (!options && !u.pulse.value) return
     u.pulse.value = options ? 1 : 0
     u.tailWidth.value = 0.06 + 0.28 * (options?.trail ?? 0.55)
@@ -742,7 +604,7 @@ export class VolumeView {
   /** Capture against the current framebuffer without resizing the interactive renderer. */
   capture(out: HTMLCanvasElement, phase?: number, shot?: Shot, clean = false) {
     if (this.paused || !this.fig) throw Error('三维视图尚未就绪')
-    const u = this.ribbons.material.uniforms
+    const u = this.layer.ribbons.material.uniforms
     const camera = this.camera.clone()
     if (shot) {
       // Compose rotations on the workbench basis. This also works directly
@@ -785,21 +647,44 @@ export class VolumeView {
     } finally {
       c.restore()
       u.clockPhase.value = this.glowPhase
-      if (clean || shot || phase !== undefined) this.paint(this.display ?? this.camera)
+      if (this.layer !== this.printLayer && (clean || shot || phase !== undefined))
+        this.paint(this.display ?? this.camera)
     }
   }
-  // Print geometry lives only for the synchronous render. Even a failed
-  // readback restores the live mesh, camera, lighting and sample revision.
+  // Keep one export layer for an entire shot. Swapping visible groups
+  // synchronously avoids rebuilding both sets of meshes for every frame.
   withPrint<T>(figure: VolumeFigure, render: () => T): T {
     const prior = this.fig,
-      revision = this.revision
+      live = this.layer
     if (!prior || this.paused) throw Error('三维视图尚未就绪')
+    const print = (this.printLayer ??= new VolumeLayer(this.depth, this.particleStyle))
+    if (this.printFigure !== figure) {
+      print.update(figure)
+      this.printFigure = figure
+    }
+    const u = print.ribbons.material.uniforms
+    const source = live.ribbons.material.uniforms
+    u.pulse.value = source.pulse.value
+    u.clockPhase.value = source.clockPhase.value
+    u.tailWidth.value = source.tailWidth.value
+    this.scene.add(print.scene)
+    live.scene.visible = false
+    this.layer = print
+    this.fig = figure
     try {
-      this.update(figure, revision)
       return render()
     } finally {
-      this.update(prior, revision)
+      this.layer = live
+      this.fig = prior
+      live.scene.visible = true
+      print.scene.removeFromParent()
+      this.paint(this.display ?? this.camera)
     }
+  }
+  releasePrint() {
+    this.printLayer?.dispose()
+    this.printLayer = undefined
+    this.printFigure = undefined
   }
   png(w: number, h: number, clean = false) {
     if (this.paused) throw Error('请等待 WebGL 恢复，或使用二维切片。')
@@ -834,15 +719,8 @@ export class VolumeView {
     this.canvas.removeEventListener('webglcontextlost', this.lost)
     this.canvas.removeEventListener('webglcontextrestored', this.restored)
     this.controls.dispose()
-    for (const mesh of [this.rods, this.heads, this.zeros]) mesh?.dispose()
-    this.rodShape.dispose()
-    this.headShape.dispose()
-    this.zeroShape.dispose()
-    this.material.dispose()
-    this.ribbons.dispose()
-    this.flares.dispose()
-    this.segments?.geometry.dispose()
-    ;(this.segments?.material as T.Material | undefined)?.dispose()
+    this.releasePrint()
+    this.layer.dispose()
     this.renderer.dispose()
     // A hidden React Activity detaches effects but keeps the canvas alive for
     // the next visit. Release the context only on a real DOM removal.

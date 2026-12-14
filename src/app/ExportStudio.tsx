@@ -20,12 +20,13 @@ import { download, sampleScale } from '../platform/files'
 type Format = 'PNG' | 'SVG' | 'GIF' | 'APNG' | VideoFormat
 type Action = 'particles' | 'light' | 'orbit' | 'live' | 'still'
 type Draw = (canvas: HTMLCanvasElement, phase: number) => void
-type Extension = Pick<Studio, 'id' | 'preview' | 'freezeVector' | 'raster'> & {
+type Extension = Pick<Studio, 'id' | 'preview' | 'freezeVector' | 'raster' | 'movie'> & {
   extended: number
   unresolved: number
 }
 interface Studio {
   prepare?: (signal: AbortSignal) => Promise<Extension>
+  releasePrint?: () => void
   beginMovie?: (w: number, h: number) => (() => void) | undefined
   clock?: () => ParticleClock | undefined | null
   spatial?: boolean
@@ -130,7 +131,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
   const ratio = (typeof source.ratio === 'function' ? source.ratio() : source.ratio) || 1.6
   const fitHeight = (w: number) => (video ? 2 * Math.round(w / ratio / 2) : Math.round(w / ratio))
   const h = height ?? Math.max(0, fitHeight(width))
-  const current = !movie && extra ? extra : source
+  const current = extra ?? source
   const blocked = movie && source.action === 'still'
   const frames = fps * seconds
   const issue =
@@ -183,6 +184,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
       window.removeEventListener('keydown', onEscape, true)
       task.current?.abort()
       extendTask.current?.abort()
+      latest.current.releasePrint?.()
       el.close()
     }
   }, [])
@@ -236,10 +238,12 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
       last = -Infinity
     const path = { move: editor.move, keys: editor.keys }
     const moving = !!camera && path.move !== 'fixed'
+    const extendedMovie = !!extra && movie
     const take =
-      moving && !busy && source.action !== 'live'
-        ? latest.current.movie(uncluttered, undefined, path)
+      (moving || extendedMovie) && source.action !== 'live'
+        ? (extra ?? latest.current).movie(uncluttered, undefined, path)
         : undefined
+    const controller = new AbortController()
     const previewing = moving && editor.playing
     const padded = !moving && Math.abs(previewRatio / ratio - 1) > 1e-4
     const stage = padded ? document.createElement('canvas') : canvas
@@ -248,13 +252,22 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
       stage.width = Math.max(1, Math.round(scale * ratio))
       stage.height = Math.max(1, Math.round(scale))
     }
-    const draw = (now: number) => {
+    const draw = async (now: number) => {
       if (now - last >= 1000 / 24 - 3) {
         try {
-          const t = previewing ? (editor.cursor + (now - start) / (seconds * 1000)) % 1 : editor.cursor
+          const loop = extendedMovie && !moving && source.action === 'light'
+          const t =
+            previewing || loop ? (editor.cursor + (now - start) / (seconds * 1000)) % 1 : editor.cursor
           if (camera) editor.showTime(t, seconds)
-          if (!busy && moving) (take ?? latest.current.movie(uncluttered, undefined, path))(stage, t)
-          else if (!busy) (extra ?? latest.current).preview(stage, 0, uncluttered)
+          if (take) take(stage, t)
+          else if (moving || extendedMovie) {
+            // A changing time field needs a new set of paths for each
+            // displayed sample. Never queue work behind the preview.
+            const frame = latest.current
+            const updated = extendedMovie && frame.prepare ? await frame.prepare(controller.signal) : frame
+            if (controller.signal.aborted) return
+            updated.movie(uncluttered, undefined, path)(stage, t)
+          } else (extra ?? latest.current).preview(stage, 0, uncluttered)
           if (padded && !busy) {
             const c = canvas.getContext('2d')!
             c.fillStyle = getComputedStyle(canvas).getPropertyValue('--canvas').trim()
@@ -262,20 +275,23 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
             c.drawImage(stage, (canvas.width - stage.width) / 2, (canvas.height - stage.height) / 2)
           }
         } catch (e) {
-          setError((e as Error).message)
+          if (!controller.signal.aborted) setError((e as Error).message)
           return
         }
         last = now
       }
       if (
         !busy &&
-        !extra &&
+        (!extra || movie) &&
         (previewing || (!moving && source.action !== 'still' && source.action !== 'orbit'))
       )
         id = requestAnimationFrame(draw)
     }
-    draw(start)
-    return () => cancelAnimationFrame(id)
+    void draw(start)
+    return () => {
+      controller.abort()
+      cancelAnimationFrame(id)
+    }
   }, [
     ratio,
     previewRatio,
@@ -284,6 +300,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
     source.action,
     source.pending,
     format,
+    movie,
     seconds,
     extra,
     camera,
@@ -297,6 +314,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
     setError('')
     setSaved('')
     if (!enable || !source.prepare) {
+      source.releasePrint?.()
       setExtra(undefined)
       setPreparing(false)
       return
@@ -335,11 +353,17 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
         if (!recording && source.action === 'particles') throw Error('粒子播放已中断，请重新导出。')
       }
       const light = timeline && source.lightClock?.()
-      const draw = movie && source.action !== 'live' ? source.movie(uncluttered, undefined, route) : undefined
-      const capture: Draw = (c, p) => {
+      const draw =
+        movie && source.action !== 'live' ? current.movie(uncluttered, undefined, route) : undefined
+      const capture = async (c: HTMLCanvasElement, p: number) => {
+        // Both encoders have already waited for this exact timeline sample.
+        // Complete only this frame, then release it before advancing time.
+        const frame = latest.current
+        const geometry = !draw && extra && frame.prepare ? await frame.prepare(controller.signal) : frame
+        controller.signal.throwIfAborted()
         if (p > 0) recording?.advance(1 / fps)
         const phase = light ? (light.start + (p * seconds * light.speed) / 4) % 1 : undefined
-        const render = draw ?? latest.current.movie(uncluttered, phase, route)
+        const render = draw ?? geometry.movie(uncluttered, phase, route)
         render(c, p)
         if (camera) editor.showTime(p, seconds)
         const proof = preview.current
@@ -462,7 +486,6 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                       if ((kind !== 'PNG' && kind !== 'SVG') !== movie) {
                         setWidth(movie ? 3840 : 960)
                         setHeight(undefined)
-                        void prepare(false)
                       }
                       setFormat(kind)
                       setSaved('')
@@ -581,7 +604,7 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                 </>
               )}
               {camera && <CameraModes editor={editor} still={source.action === 'orbit'} />}
-              {!movie && source.prepare && (
+              {(source.prepare || extra || preparing) && !blocked && (
                 <>
                   <label>
                     <input
@@ -594,8 +617,10 @@ function StudioPanel({ source, dismiss }: { source: Studio; dismiss: () => void 
                     {ui('补全流线与光迹')}
                   </label>
                   <p className="extension-note">
-                    {ui('按原方程向采样框外延伸，遇奇点停止。')}
-                    {extra && (
+                    {movie && source.action === 'live'
+                      ? ui('按各帧的方程延伸场线，导出耗时会增加。')
+                      : ui('按原方程向采样框外延伸，遇奇点停止。')}
+                    {extra && !(movie && source.action === 'live') && (
                       <span data-extended={extra.extended}>
                         {' '}
                         {ui('已延展')} {extra.extended}

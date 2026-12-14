@@ -142,6 +142,7 @@ export function ImageExport({
         id,
         extended,
         unresolved,
+        movie: (clean: boolean, phase?: number) => movie(clean, phase, figure, glow),
         preview: (canvas: HTMLCanvasElement, _phase: number, clean = false) =>
           (clean ? movie(true, frozenPhase, figure, glow) : draw)(canvas, 0),
         freezeVector: (moving: boolean) => {

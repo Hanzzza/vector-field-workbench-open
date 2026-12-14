@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Hanzzza
 // SPDX-License-Identifier: GPL-3.0-only
 // See LICENSE and NOTICE in the project root.
-import { periodicCells } from './periodic-cells'
+import { periodicCells, vortexLattice } from './periodic-cells'
 import { globalStreamlines } from './streamline3'
 import { referenceUnit } from './density'
 import type { XY, XYZ, PlaneAxes, SequenceSpec, SequenceScale, SampleRequest } from '../contracts'
@@ -152,6 +152,7 @@ export function sequenceScale(
       req.volume.globalLines,
       [],
       req.flow?.light3,
+      vortexLattice({ ...req, environment: env }),
     )
     scale.anchors3 = paths.map((l) => l.anchor!)
     // Keep the same range for the entire animation. Include both the
@@ -212,7 +213,8 @@ export function sequenceEvaluator(spec: SequenceSpec, resident?: ReturnType<type
     addVolume(
       req,
       batch,
-      (at, axes, n, _, luminous) => globalStreamlines(at, axes, n, resume ? last3 : scale.anchors3, luminous),
+      (at, axes, n, _, luminous, lattice) =>
+        globalStreamlines(at, axes, n, resume ? last3 : scale.anchors3, luminous, lattice),
       velocity,
     )
     last2 = batch.flow?.lines.map((l) => l.anchor!)
