@@ -31,6 +31,51 @@ async function settled(p: Page) {
   await p.waitForTimeout(230)
 }
 test.use({ viewport: { width: 1440, height: 900 } })
+test('公式内的括号高亮和文字选区跟随工作台主题，独立于系统外观', async ({ page: p }) => {
+  await p.goto('/?lang=zh#workbench')
+  const theme = p.getByRole('combobox', { name: '主题', exact: true })
+  const q = source(p, 'Q')
+  const field = math(q)
+  // MathLive draws a separate background behind a group with a collapsed caret.
+  // Composite the actual overlay over its input well, including translucent CSS colors.
+  async function checkContrast(layer: string, glyph: string, minimum: number) {
+    await expect(field.locator(layer).first()).toBeVisible()
+    const ratio = await field.evaluate((el, { layer, glyph }) => {
+      const ctx = document.createElement('canvas').getContext('2d')!
+      const luminance = (color: string) => {
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (byte) => {
+          const c = byte / 255
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const style = (selector: string) => getComputedStyle(el.shadowRoot!.querySelector(selector)!)
+      luminance(getComputedStyle(el.closest('.math-slot')!).backgroundColor)
+      const background = luminance(style(layer).backgroundColor)
+      const text = luminance(style(glyph).color)
+      return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05)
+    }, { layer, glyph })
+    expect(ratio).toBeGreaterThanOrEqual(minimum)
+  }
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await p.emulateMedia({ colorScheme })
+    for (const mode of ['dark', 'default', 'paper']) {
+      if ((await theme.getAttribute('data-value')) !== mode) await choose(theme, mode)
+      await card(p, 'Q').dblclick()
+      await fillMath(q, '2\\cdot\\left(x+k\\cdot y\\cdot z\\right)')
+      await field.press('End')
+      await field.press('ArrowLeft')
+      await checkContrast('.ML__contains-highlight', '.ML__mathit', 7)
+      await checkContrast('.ML__contains-highlight', '.ML__open', 4.5)
+      await field.press('Shift+ArrowLeft')
+      await checkContrast('.ML__selection', '.ML__selected', 7)
+      await button(q, '取消').click()
+    }
+  }
+})
+
 test('公式和每条定义均为排版卡片，三主题和窄屏保持可读，双击原地编辑根式', async ({ page: p }) => {
   test.setTimeout(55000)
   const errors: string[] = []
